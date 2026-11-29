@@ -12,6 +12,8 @@ from vkus import cloud_marketplace
 
 
 class SmokeMarketplaceClient:
+    connection_label = "Тестовый клиент · данные в памяти"
+
     def __init__(self):
         self.session = None
         self.session_persistence_available = True
@@ -188,12 +190,16 @@ try:
     connection_ready = False
     while time.monotonic() < deadline:
         connection_ready = js(web, app.root,
-            "document.getElementById('connectionState').textContent.includes('Общая база Vkus · HTTPS')")
+            "document.getElementById('connectionState').textContent.includes('Тестовый клиент · данные в памяти')")
         if connection_ready:
             break
         pump(app.root, 0.1)
     assert connection_ready is True, "Initial Marketplace bootstrap RPC did not complete"
     startup_toast = js(web, app.root, "document.getElementById('toast').textContent.trim()")
+    connection_label = js(web, app.root, "document.getElementById('connectionState').textContent.trim()")
+    assert connection_label == "Тестовый клиент · данные в памяти", (
+        f"Smoke must identify its in-memory backend instead of claiming a shared cloud database: {connection_label!r}"
+    )
     assert not startup_toast, f"Unexpected startup RPC error: {startup_toast}"
 
     # A handled backend error must not be rendered as a healthy connection.
@@ -219,7 +225,7 @@ try:
     connection_ready = False
     while time.monotonic() < deadline:
         connection_ready = js(web, app.root,
-            "document.getElementById('connectionState').textContent.includes('Общая база Vkus · HTTPS')")
+            "document.getElementById('connectionState').textContent.includes('Тестовый клиент · данные в памяти')")
         if connection_ready:
             break
         pump(app.root, 0.1)

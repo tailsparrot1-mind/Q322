@@ -39,6 +39,8 @@ class AuthSession:
 class SupabaseMarketplaceClient:
     """Small REST client with password auth and user-scoped marketplace access."""
 
+    connection_label = "Общая база Vkus · HTTPS"
+
     def __init__(self, url: str | None = None, publishable_key: str | None = None,
                  timeout: int = 15):
         self.url = (url or os.getenv("VKUS_SUPABASE_URL") or DEFAULT_SUPABASE_URL).rstrip("/")

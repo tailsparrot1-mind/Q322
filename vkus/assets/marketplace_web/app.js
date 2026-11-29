@@ -28,7 +28,7 @@ async function bootstrap(){
       $("connectionState").textContent="Ошибка загрузки Marketplace";
       toast(result.error);
     }else{
-      $("connectionState").innerHTML='<i class="live-dot"></i> Общая база Vkus · HTTPS';
+      $("connectionState").innerHTML='<i class="live-dot"></i> '+esc(result.connection_label||"Общая база Vkus · HTTPS");
     }
     if(!state.role){show("roleGate")}else{hide("roleGate")}
   }catch(error){

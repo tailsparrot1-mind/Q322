@@ -63,6 +63,7 @@ def open_marketplace_webview(parent):
             "session_persistent": bool(client.session_persistence_available),
             "listings": [public_row(row) for row in (rows or [])],
             "error": error or "",
+            "connection_label": getattr(client, "connection_label", "Подключение"),
             "categories": [
                 "Товары", "Услуги", "Работа", "Подряд и задачи",
                 "Аренда", "Покупка", "Продажа", "Другое",

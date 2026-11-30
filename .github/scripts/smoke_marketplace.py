@@ -214,7 +214,7 @@ try:
     error_state = False
     while time.monotonic() < deadline:
         error_state = js(web, app.root,
-            "document.getElementById('connectionState').textContent === 'Ошибка загрузки Marketplace' && document.getElementById('backendState').textContent === 'Ошибка загрузки Marketplace' && document.getElementById('backendStatusDot').classList.contains('offline')")
+            "document.getElementById('connectionState').textContent.trim() === 'Ошибка загрузки Marketplace' && document.getElementById('backendState').textContent.trim() === 'Ошибка загрузки Marketplace' && document.getElementById('backendStatusDot').classList.contains('offline')")
         if error_state:
             break
         pump(app.root, 0.1)

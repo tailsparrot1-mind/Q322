@@ -6,6 +6,12 @@ function toast(message){const el=$("toast");el.textContent=message;el.classList.
 function show(id){$(id).classList.remove("hidden")}
 function hide(id){$(id).classList.add("hidden")}
 function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))}
+function setConnectionState(label,status="online"){
+  const dotClass=status==="offline"?"live-dot offline":status==="pending"?"live-dot pending":"live-dot";
+  $("connectionState").innerHTML=`<i class="${dotClass}"></i> ${esc(label)}`;
+  $("backendState").textContent=label;
+  $("backendStatusDot").className=dotClass;
+}
 function money(item){if(item.price===null||item.price===undefined||item.price==="")return "Цена не указана";const n=Number(item.price);return Number.isFinite(n)?new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(n)+" "+(item.currency==="USD"?"$":item.currency==="EUR"?"€":"₽"):esc(item.price)}
 function art(item,index){return `<div class="card-art art-tone-${index%5}"><span class="kind-badge">${esc(item.kind==="Ищу"?"ИЩУ":"ПРЕДЛАГАЮ")}</span><span class="art-glow"></span><span class="art-icon">${icons[item.category]||"✧"}</span></div>`}
 function renderCards(rows){state.listings=rows||[];$("resultCount").textContent=`${state.listings.length} объявлений в выдаче`;const grid=$("listingGrid");if(!state.listings.length){grid.innerHTML='<div class="empty-state"><strong>Пока нет подходящих объявлений</strong><p>Измените фильтры или разместите своё предложение — оно появится здесь после публикации.</p></div>';return}
@@ -16,7 +22,7 @@ function setCategory(value){state.category=value;document.querySelectorAll(".cat
 async function rpc(name,data={}){return await window.tkwry.invoke(name,data)}
 async function bootstrap(){
   try{
-    $("connectionState").innerHTML='<i class="live-dot"></i> Подключение к общей базе';
+    setConnectionState("Подключение к Marketplace","pending");
     const result=await rpc("marketplace_bootstrap");
     state.authenticated=!!result.authenticated;
     state.role=result.role||"";
@@ -25,14 +31,14 @@ async function bootstrap(){
     renderCards(result.listings||[]);
     updateAccount();
     if(result.error){
-      $("connectionState").textContent="Ошибка загрузки Marketplace";
+      setConnectionState("Ошибка загрузки Marketplace","offline");
       toast(result.error);
     }else{
-      $("connectionState").innerHTML='<i class="live-dot"></i> '+esc(result.connection_label||"Общая база Vkus · HTTPS");
+      setConnectionState(result.connection_label||"Подключение","online");
     }
     if(!state.role){show("roleGate")}else{hide("roleGate")}
   }catch(error){
-    $("connectionState").textContent="Нет соединения";
+    setConnectionState("Нет соединения","offline");
     renderCards([]);
     toast(error.message||"Не удалось загрузить Marketplace");
   }

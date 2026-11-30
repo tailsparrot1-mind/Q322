@@ -190,15 +190,19 @@ try:
     connection_ready = False
     while time.monotonic() < deadline:
         connection_ready = js(web, app.root,
-            "document.getElementById('connectionState').textContent.includes('Тестовый клиент · данные в памяти')")
+            "document.getElementById('connectionState').textContent.includes('Тестовый клиент · данные в памяти') && document.getElementById('backendState').textContent.trim() === 'Тестовый клиент · данные в памяти' && !document.getElementById('backendStatusDot').classList.contains('offline')")
         if connection_ready:
             break
         pump(app.root, 0.1)
     assert connection_ready is True, "Initial Marketplace bootstrap RPC did not complete"
     startup_toast = js(web, app.root, "document.getElementById('toast').textContent.trim()")
     connection_label = js(web, app.root, "document.getElementById('connectionState').textContent.trim()")
+    backend_label = js(web, app.root, "document.getElementById('backendState').textContent.trim()")
     assert connection_label == "Тестовый клиент · данные в памяти", (
-        f"Smoke must identify its in-memory backend instead of claiming a shared cloud database: {connection_label!r}"
+        f"Footer must identify its in-memory backend: {connection_label!r}"
+    )
+    assert backend_label == connection_label, (
+        f"Results header must match the actual backend label: {backend_label!r}"
     )
     assert not startup_toast, f"Unexpected startup RPC error: {startup_toast}"
 
@@ -210,7 +214,7 @@ try:
     error_state = False
     while time.monotonic() < deadline:
         error_state = js(web, app.root,
-            "document.getElementById('connectionState').textContent === 'Ошибка загрузки Marketplace'")
+            "document.getElementById('connectionState').textContent === 'Ошибка загрузки Marketplace' && document.getElementById('backendState').textContent === 'Ошибка загрузки Marketplace' && document.getElementById('backendStatusDot').classList.contains('offline')")
         if error_state:
             break
         pump(app.root, 0.1)
@@ -225,7 +229,7 @@ try:
     connection_ready = False
     while time.monotonic() < deadline:
         connection_ready = js(web, app.root,
-            "document.getElementById('connectionState').textContent.includes('Тестовый клиент · данные в памяти')")
+            "document.getElementById('connectionState').textContent.includes('Тестовый клиент · данные в памяти') && document.getElementById('backendState').textContent.trim() === 'Тестовый клиент · данные в памяти' && !document.getElementById('backendStatusDot').classList.contains('offline')")
         if connection_ready:
             break
         pump(app.root, 0.1)

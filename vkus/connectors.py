@@ -92,17 +92,17 @@ class VKCommunityConnector:
             get = item.get
             return SearchHit(
                 platform=cls.platform,
-                text=str(get("text", get("body", "")) or ""),
-                author=str(get("author", get("name", "")) or ""),
+                text=str(get("text", get("comment_text", get("body", ""))) or ""),
+                author=str(get("author", get("author_name", get("name", ""))) or ""),
                 profile_url=str(get("profile_url", get("author_url", "")) or ""),
                 source_url=str(get("source_url", get("post_url", get("url", ""))) or ""),
-                published_at=str(get("published_at", get("date", get("stamp", ""))) or ""),
+                published_at=str(get("published_at", get("date_text", get("date", get("stamp", "")))) or ""),
                 city=str(get("city", "") or ""),
                 kind=str(get("kind", mode) or mode),
                 metadata={k: v for k, v in item.items()
-                          if k not in {"text", "body", "author", "name", "profile_url",
+                          if k not in {"text", "comment_text", "body", "author", "author_name", "name", "profile_url",
                                        "author_url", "source_url", "post_url", "url",
-                                       "published_at", "date", "stamp", "city", "kind"}},
+                                       "published_at", "date_text", "date", "date_ts", "stamp", "city", "region", "kind"}},
             )
         values = list(item) if isinstance(item, (tuple, list)) else [str(item)]
         values += [""] * (6 - len(values))

@@ -25,9 +25,16 @@ const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
 
 const text = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
 
-function cors(request: Request): HeadersInit {
+function cors(request: Request, env: Env): HeadersInit {
   const origin = request.headers.get("Origin");
-  const allowed = origin && /^https:\/\/[a-z0-9-]+\.workers\.dev$/i.test(origin) ? origin : "";
+  let allowed = "";
+  if (origin && env.PUBLIC_BASE_URL && !env.PUBLIC_BASE_URL.includes("REPLACE_")) {
+    try {
+      if (new URL(env.PUBLIC_BASE_URL).origin === origin) allowed = origin;
+    } catch {
+      // Invalid deployment URL: do not grant cross-origin access.
+    }
+  }
   return {
     ...(allowed ? { "access-control-allow-origin": allowed, "vary": "Origin" } : {}),
     "access-control-allow-methods": "GET,POST,OPTIONS",
@@ -226,7 +233,7 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) { ctx.waitUntil(deliverPendingEmails(env)); },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request) });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(request, env) });
     let response: Response;
     try {
       if (url.pathname === "/api/health" && request.method === "GET") response = json({ ok: true, service: "vkus-license-store", payments_configured: Boolean(env.ROBOKASSA_MERCHANT_LOGIN && env.ROBOKASSA_PASSWORD_1 && env.ROBOKASSA_PASSWORD_2) });
@@ -244,7 +251,7 @@ export default {
       response = json({ error: "service_unavailable" }, 503);
     }
     const headers = new Headers(response.headers);
-    for (const [key, value] of Object.entries(cors(request))) headers.set(key, value);
+    for (const [key, value] of Object.entries(cors(request, env))) headers.set(key, value);
     headers.set("x-content-type-options", "nosniff");
     headers.set("referrer-policy", "no-referrer");
     headers.set("x-frame-options", "DENY");

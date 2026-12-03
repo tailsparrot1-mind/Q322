@@ -946,6 +946,19 @@ class VkusApp:
                                       font=('TkDefaultFont', 8, 'bold'))
         self.results_count.pack(side='right')
 
+        # Honest live progress: indeterminate while the browser is working;
+        # never show a fabricated percentage for a search with unknown duration.
+        progress_style = ttk.Style(self.root)
+        progress_style.configure('Vkus.Search.Horizontal.TProgressbar',
+                                 troughcolor='#071426', background='#16c9f5',
+                                 bordercolor='#071426', lightcolor='#16c9f5',
+                                 darkcolor='#16c9f5', thickness=5)
+        self.search_progress = ttk.Progressbar(
+            page, mode='indeterminate', maximum=100,
+            style='Vkus.Search.Horizontal.TProgressbar')
+        self.search_progress.pack(fill='x', pady=(0, 5))
+        self.search_progress.stop()
+
         results_shell = tk.Frame(page, bg='#020713', highlightthickness=0)
         results_shell.pack(fill='both', expand=True)
         results_shell.grid_columnconfigure(0, weight=1)
@@ -1461,6 +1474,8 @@ class VkusApp:
         self.settings['search_community_name'] = community_name
         self._save_persistent_state()
         self._search_running = True
+        if hasattr(self, 'search_progress'):
+            self.search_progress.start(12)
         self.results_count.config(text='Идёт поиск… ' + ('КОММЕНТАРИИ' if mode=='comments' else 'ПОСТЫ'))
         self._render_results([], status='ИДЁТ ПОИСК…')
         if hasattr(self, 'log'):
@@ -1490,6 +1505,8 @@ class VkusApp:
         if generation is not None and generation != self._search_generation:
             return
         self._search_running = False
+        if hasattr(self, 'search_progress'):
+            self.search_progress.stop()
 
         # UI updates are kept on Tk's main thread.
         self.search_results = [
@@ -1511,6 +1528,8 @@ class VkusApp:
         if generation is not None and generation != self._search_generation:
             return
         self._search_running = False
+        if hasattr(self, 'search_progress'):
+            self.search_progress.stop()
         self.search_results = []
         self.results_count.config(text='Ошибка VK поиска')
         self._render_results([], error=detail)

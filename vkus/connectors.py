@@ -156,8 +156,8 @@ class PublicSiteSearchConnector:
             if "captcha" in current or "challenge" in current:
                 return ConnectorStatus(self.platform, "blocked",
                                        "Площадка запросила дополнительную проверку", False)
-            return ConnectorStatus(self.platform, "ready",
-                                   "Firefox доступен; публичная выдача проверяется при поиске", True)
+            return ConnectorStatus(self.platform, "browser_ready",
+                                   "Firefox доступен; публичная выдача ещё не проверена", False)
         except Exception as exc:
             return ConnectorStatus(self.platform, "error", str(exc)[:240], False)
 

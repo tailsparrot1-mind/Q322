@@ -83,7 +83,7 @@ class CloudMarketplaceClientTests(unittest.TestCase):
         expression = query["and"]
         self.assertNotIn("status.eq", expression)
         self.assertNotIn("Удалено", expression)
-        self.assertEqual(expression.count("or("), 4)
+        self.assertEqual(expression.count("or("), 6)
 
     def test_city_filter_discards_filter_grammar_characters(self):
         with patch.object(self.client, "_request", return_value=[]) as request:

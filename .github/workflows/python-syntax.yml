@@ -40,6 +40,8 @@ jobs:
           .venv/bin/pip install Pillow selenium keyring
       - name: Test VK community search filters
         run: .venv/bin/python -m unittest discover -s tests -p 'test_vk_community_search.py'
+      - name: Test Marketplace auth, listing filters and safe search
+        run: .venv/bin/python -m unittest discover -s tests -p 'test_cloud_marketplace.py'
       - name: Launch Vkus and test role selection hotspot
         run: xvfb-run -a .venv/bin/python .github/scripts/smoke_marketplace.py
       - uses: actions/upload-artifact@v4

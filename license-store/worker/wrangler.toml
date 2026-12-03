@@ -13,6 +13,24 @@ database_name = "vkus-license-store"
 migrations_dir = "migrations"
 database_id = "00000000-0000-0000-0000-000000000001"
 
+# Public checkout is unauthenticated: apply separate per-email and per-IP
+# guards. Cloudflare rate-limit counters are approximate per location.
+[[ratelimits]]
+name = "ORDER_EMAIL_RATE_LIMITER"
+namespace_id = "2026111801"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60
+
+[[ratelimits]]
+name = "ORDER_IP_RATE_LIMITER"
+namespace_id = "2026111802"
+
+  [ratelimits.simple]
+  limit = 20
+  period = 60
+
 [vars]
 PUBLIC_BASE_URL = "https://REPLACE_WITH_WORKERS_DEV_HOST"
 ROBOKASSA_URL = "https://auth.robokassa.ru/Merchant/Index.aspx"

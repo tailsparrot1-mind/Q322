@@ -111,3 +111,53 @@ test("invalid email is rejected before rate-limit or database calls", async () =
   assert.deepEqual(await response.json(), { error: "invalid_email" });
   assert.deepEqual(calls, []);
 });
+
+
+test("CORS allows only the configured storefront origin", async () => {
+  const { env } = makeEnv();
+  const allowed = await worker.fetch(new Request("https://vkus-license-store.workers.dev/api/health", {
+    method: "OPTIONS",
+    headers: { Origin: "https://vkus-license-store.workers.dev" },
+  }), env);
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://vkus-license-store.workers.dev");
+
+  const denied = await worker.fetch(new Request("https://vkus-license-store.workers.dev/api/health", {
+    method: "OPTIONS",
+    headers: { Origin: "https://unrelated-project.workers.dev" },
+  }), env);
+  assert.equal(denied.status, 204);
+  assert.equal(denied.headers.get("access-control-allow-origin"), null);
+});
+
+test("Robokassa callback with an invalid signature is rejected before database access", async () => {
+  const { env, calls } = makeEnv();
+  env.ROBOKASSA_PASSWORD_2 = "password2";
+  env.LICENSE_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
+  const body = new URLSearchParams({
+    OutSum: "79900.00",
+    InvId: "12345",
+    SignatureValue: "invalid",
+    Shp_order: "00000000-0000-4000-8000-000000000000",
+  });
+  const response = await worker.fetch(new Request("https://vkus-license-store.workers.dev/robokassa/result", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body,
+  }), env);
+  assert.equal(response.status, 403);
+  assert.equal(await response.text(), "BAD_SIGNATURE");
+  assert.deepEqual(calls, []);
+});
+
+test("license activation rejects malformed keys before database access", async () => {
+  const { env, calls } = makeEnv();
+  const response = await worker.fetch(new Request("https://vkus-license-store.workers.dev/api/licenses/activate", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ license_key: "not-a-license", installation_id: "installation-123" }),
+  }), env);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "invalid_credentials" });
+  assert.deepEqual(calls, []);
+});

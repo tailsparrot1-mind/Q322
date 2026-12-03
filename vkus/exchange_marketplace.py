@@ -500,6 +500,9 @@ def open_cloud_marketplace_window(parent):
                                     style="CloudMarket.Horizontal.TProgressbar",
                                     length=180)
     load_progress.pack(side="right", padx=12, pady=6)
+    # Exposed for UI smoke tests and diagnostics; these are the real widgets.
+    win._marketplace_load_progress = load_progress
+    win._marketplace_load_status = load_status
 
     body = tk.Frame(shell, bg="#07122a")
     body.pack(fill="both", expand=True, padx=18, pady=(0, 14))

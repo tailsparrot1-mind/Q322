@@ -613,10 +613,11 @@ class VkusApp:
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
     def _exchange_find(self, all_sources=False):
-        """Prepare an audience-search request for selected sources or all sources.
+        """Route the audience brief into the real VK connector when selected.
 
-        This stores a structured request for future connector integration. It does
-        not claim to collect live results while external connectors are unavailable.
+        The old flow only saved a request and showed a dialog. VK is the only
+        external connector currently implemented, so this starts that real
+        workflow and explicitly leaves other selected sources unclaimed.
         """
         query = self.exchange_query_var.get().strip()
         placeholder = getattr(self, 'exchange_query_placeholder', '')
@@ -628,8 +629,7 @@ class VkusApp:
         source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
         selected = set(getattr(self, 'exchange_sources_selected', set()))
         if all_sources:
-            sources = list(source_order)
-            scope = 'all'
+            sources, scope = list(source_order), 'all'
         else:
             if not selected:
                 messagebox.showwarning('Vkus — поиск ЦА',
@@ -638,26 +638,47 @@ class VkusApp:
                 return
             sources = [name for name in source_order if name in selected]
             scope = 'selected'
-        selected_categories = sorted(getattr(self, 'exchange_categories_selected', set()))
         request = {
-            'query': query,
-            'scope': scope,
-            'sources': sources,
+            'query': query, 'scope': scope, 'sources': sources,
             'city': getattr(self, 'exchange_city', 'Оренбург'),
             'radius': getattr(self, 'exchange_radius', '50 км'),
             'period': getattr(self, 'exchange_period', 'За всё время'),
             'category': getattr(self, 'exchange_category', 'Все категории'),
-            'audience_signals': selected_categories,
+            'audience_signals': sorted(getattr(self, 'exchange_categories_selected', set())),
         }
         self.exchange_search_request = request
         self.exchange_search_scope = scope
-        messagebox.showinfo('Vkus — поиск целевой аудитории',
-            'Ниша: ' + query + '\nРежим: ' + ('все источники одновременно' if all_sources else 'только выбранные источники') +
-            '\nИсточники: ' + ', '.join(sources) +
-            '\nГород: ' + request['city'] + ' · ' + request['radius'] +
-            '\nПериод: ' + request['period'] +
-            '\n\nПараметры поиска подготовлены. Сбор реальных результатов начнётся после подключения поисковых коннекторов.',
-            parent=self.exchange_window)
+
+        if 'VK' not in sources:
+            unavailable = ', '.join(sources)
+            messagebox.showinfo('Vkus — источники поиска',
+                'В выбранном наборе пока нет подключённого внешнего коннектора. '
+                'Реальный поиск сейчас доступен через VK.\n\n'
+                f'Ожидают подключения: {unavailable}.', parent=self.exchange_window)
+            return
+
+        # Deliberately do not fall back to global VK search: the intended test is
+        # inside a relevant community, not a broad platform-wide query.
+        self._show_search()
+        self.search_query_var.set(query)
+        self.city_var.set(request['city'])
+        self.region_var.set('Все регионы')
+        self._set_search_mode('comments', persist=False)
+        self.search_year_var.set('Все годы')
+        self.search_month_var.set('Все месяцы')
+
+        community_url = self.community_url_var.get().strip()
+        if community_url:
+            self._search_action()
+            return
+
+        self.results_count.config(text='Нужно выбрать сообщество VK')
+        self._render_results([], status='ВЫБЕРИТЕ СООБЩЕСТВО ДЛЯ ПОИСКА ВНУТРИ НЕГО')
+        self._open_community_picker()
+        messagebox.showinfo('Поиск Vkus',
+            'Запрос и город перенесены в поиск VK. Выберите подходящее тематическое сообщество. '
+            'После выбора нажмите «Найти» — Vkus будет проверять публикации/обсуждения выбранной площадки, '
+            'а не запускать глобальный поиск.', parent=self.root)
 
     def _show_about(self):
         self._restore_main_shell()

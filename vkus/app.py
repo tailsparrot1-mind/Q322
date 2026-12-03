@@ -450,7 +450,7 @@ class VkusApp:
         self.exchange_window = self.root  # Same main window; no Toplevel.
         self.exchange_canvas = tk.Canvas(self.exchange_page, bg='#030817', highlightthickness=0, bd=0)
         self.exchange_canvas.pack(fill='both', expand=True)
-        self.exchange_sources_selected = {'Avito'}
+        self.exchange_sources_selected = {'VK'}
         self.exchange_categories_selected = {
             'Потенциальные покупатели', 'Люди с актуальной потребностью',
             'Интерес к товарам и услугам', 'Обсуждения и рекомендации',

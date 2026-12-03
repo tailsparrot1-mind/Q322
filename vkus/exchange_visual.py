@@ -375,8 +375,13 @@ def _exchange_redraw(self, _event=None):
             rounded(left, 610, left + 132, 691, "#17183b", "#2488ec", 16, 1)
         else:
             rounded(left, 610, left + 132, 691, "#09132e", "#293c78", 16, 1)
-        image_icon(wordmark, left + 66, 634, 46, 36)
-        label(left + 66, 661, name, 11, "#edf2ff", "bold", "n", width=116, fit=True)
+        image_icon(wordmark, left + 66, 632, 42, 32)
+        label(left + 66, 657, name, 10, "#edf2ff", "bold", "n", width=116, fit=True)
+        connected = name == "VK"
+        status_text = "КОННЕКТОР ГОТОВ" if connected else "НЕТ КОННЕКТОРА"
+        status_color = "#62e7bd" if connected else "#8795b8"
+        label(left + 66, 678, status_text, 6, status_color, "bold", "n",
+              width=126, fit=True)
 
     rounded(1185, 610, 1343, 691, "#09132e", "#8d5bdb", 16, 1)
     label(1264, 630, "+", 30, "#c9a7ff", "bold", "n")

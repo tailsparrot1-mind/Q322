@@ -820,6 +820,155 @@ class BrowserManager:
                 time.sleep(.8)
             return list(self._community_search_items)
 
+    def search_community_posts(self, community_url, query, city='', region='', year='Все годы', month='Все месяцы', limit=0):
+        """Search publication text on the wall of one selected VK community."""
+        from urllib.parse import urlparse
+
+        community_url = (community_url or '').strip()
+        query = (query or '').strip()
+        city = (city or '').strip()
+        region = (region or '').strip()
+        year = str(year or 'Все годы').strip()
+        month = str(month or 'Все месяцы').strip()
+        if not community_url:
+            raise ValueError('Сначала выберите сообщество VK')
+        if not query:
+            raise ValueError('Введите запрос для поиска публикаций')
+        if not self.verify_authenticated(timeout=20):
+            if not self.ensure_authenticated(timeout=90):
+                raise RuntimeError('VK не авторизован. Войдите в VK и повторите поиск.')
+
+        month_names = {'январь':1,'февраль':2,'март':3,'апрель':4,'май':5,'июнь':6,'июль':7,'август':8,'сентябрь':9,'октябрь':10,'ноябрь':11,'декабрь':12}
+        selected_year = int(year) if year.isdigit() else None
+        selected_month = month_names.get(month.lower())
+        cutoff = time.time() * 1000.0 - (183 * 24 * 60 * 60 * 1000)
+
+        def date_ok(ts):
+            if not ts:
+                return selected_year is None and selected_month is None
+            try:
+                dt = datetime.fromtimestamp(float(ts) / 1000.0)
+            except Exception:
+                return False
+            return ((selected_year is None or dt.year == selected_year)
+                    and (selected_month is None or dt.month == selected_month)
+                    and float(ts) >= cutoff)
+
+        self.navigate(community_url, timeout=15)
+        driver = self.get()
+        time.sleep(1.0)
+        if self._looks_like_login(driver) or not self.has_vk_session_cookie():
+            raise RuntimeError('VK-сессия не авторизована')
+
+        expected_owner = None
+        match = re.search(r'/(?:club|public)(\d+)', urlparse(community_url).path, re.I)
+        if match:
+            expected_owner = '-' + match.group(1)
+        else:
+            try:
+                resolved = driver.execute_script(r"""
+                    const re=/\/wall(-?\d+)_\d+/i;
+                    for(const a of Array.from(document.querySelectorAll('a[href]'))){
+                        const m=String(a.href||'').match(re); if(m) return m[1];
+                    }
+                    for(const el of Array.from(document.querySelectorAll('[data-club-id],[data-group-id],[data-owner-id]'))){
+                        const v=el.getAttribute('data-club-id')||el.getAttribute('data-group-id')||el.getAttribute('data-owner-id')||'';
+                        if(/^-?\d+$/.test(v)) return String(v).startsWith('-')?String(v):'-'+String(v);
+                    }
+                    return '';
+                """) or ''
+                if resolved:
+                    expected_owner = str(resolved) if str(resolved).startswith('-') else '-' + str(resolved)
+            except Exception:
+                pass
+
+        terms = [part.casefold() for part in re.findall(r'[^\W_]+', query, flags=re.UNICODE)]
+        if not terms:
+            raise ValueError('Введите слова для поиска публикаций')
+
+        collected = {}
+        started = time.monotonic()
+        # Scroll the actual community wall and inspect only post containers.
+        # No global VK search fallback is used in this mode.
+        for _ in range(22):
+            batch = driver.execute_script(r"""
+                const norm=v=>(v||'').replace(/\s+/g,' ').trim();
+                const wallRe=/\/wall(-?\d+)_([0-9]+)/i;
+                const nodes=Array.from(document.querySelectorAll(
+                    '[data-post-id], [id^="post"], .wall_post, [class*="wall_post"]'
+                ));
+                const out=[]; const seen=new Set();
+                for(const node of nodes){
+                    try{
+                        if(!node || !node.innerText) continue;
+                        const text=norm(node.innerText);
+                        if(text.length<20 || text.length>7000) continue;
+                        const links=Array.from(node.querySelectorAll('a[href]'));
+                        let postUrl='';
+                        for(const a of links){
+                            const h=String(a.href||'');
+                            if(wallRe.test(h)){postUrl=h.split('#')[0];break;}
+                        }
+                        if(!postUrl){
+                            const id=node.getAttribute('data-post-id')||node.id||'';
+                            const m=String(id).match(/(?:wall)?(-?\d+)_?(\d+)/i);
+                            if(m) postUrl=location.origin+'/wall'+(m[1].startsWith('-')?m[1]:'-'+m[1])+'_'+m[2];
+                        }
+                        if(!postUrl || seen.has(postUrl)) continue;
+                        const wm=postUrl.match(wallRe);
+                        if(!wm || (arguments[0] && wm[1]!==arguments[0])) continue;
+                        let author={name:'',url:''};
+                        for(const a of links){
+                            let u; try{u=new URL(a.href,location.href)}catch(_){continue}
+                            if(/^\/(?:id\d+|[A-Za-z0-9_.-]{2,})\/?$/i.test(u.pathname)){
+                                const name=norm(a.innerText||a.getAttribute('aria-label')||'');
+                                if(name){author={name,url:u.href};break;}
+                            }
+                        }
+                        let dateText='',dateTs=0;
+                        const timeNode=node.querySelector('time[datetime],[data-time],[data-date],[title]');
+                        if(timeNode){
+                            dateText=norm(timeNode.getAttribute('datetime')||timeNode.getAttribute('title')||timeNode.innerText||'');
+                            const raw=timeNode.getAttribute('data-time')||timeNode.getAttribute('data-date')||dateText;
+                            if(/^\d{9,13}$/.test(raw)){dateTs=Number(raw);if(raw.length<=10)dateTs*=1000;}
+                            else {const parsed=Date.parse(raw);if(!Number.isNaN(parsed))dateTs=parsed;}
+                        }
+                        out.push({text,post_url:postUrl,url:postUrl,profile_url:author.url,
+                            author_name:author.name,date_ts:dateTs,date_text:dateText,kind:'posts'});
+                        seen.add(postUrl);
+                    }catch(_){}
+                }
+                return out;
+            """, expected_owner or '') or []
+
+            for item in batch:
+                text_value = str(item.get('text') or '').strip()
+                lowered = text_value.casefold()
+                if not all(term in lowered for term in terms):
+                    continue
+                if not date_ok(item.get('date_ts')):
+                    continue
+                post_url = str(item.get('post_url') or '')
+                if not post_url or post_url in collected:
+                    continue
+                item['city'] = city
+                item['region'] = region
+                collected[post_url] = item
+                if limit and len(collected) >= int(limit):
+                    break
+            if (limit and len(collected) >= int(limit)) or len(collected) >= 100:
+                break
+            if time.monotonic() - started > 35:
+                break
+            driver.execute_script("window.scrollBy(0, Math.max(850, Math.floor(window.innerHeight*.85)));")
+            time.sleep(.65)
+
+        results = list(collected.values())
+        if results:
+            self.logger.info('VK community post search: %s real results in %s', len(results), community_url)
+            return results
+        raise RuntimeError('В выбранном сообществе публикации по заданным словам не найдены. Проверьте запрос или выберите другое сообщество.')
+
     def search_community_comments(self, community_url, query, city='', region='', year='Все годы', month='Все месяцы', limit=0):
         """Search real comments inside one selected VK community by opening its real posts."""
         from urllib.parse import urlparse

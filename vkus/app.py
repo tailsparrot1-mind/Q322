@@ -1497,7 +1497,9 @@ class VkusApp:
         self._search_running = True
         if hasattr(self, 'search_progress'):
             self.search_progress.start(12)
-        self.results_count.config(text='Идёт поиск… ' + ('КОММЕНТАРИИ' if mode=='comments' else 'ПОСТЫ'))
+        scope_label = community_name if community_url else 'глобальная лента'
+        search_kind = 'комментарии' if mode == 'comments' else 'публикации'
+        self.results_count.config(text=f'VK · {scope_label[:34]} · поиск: {search_kind}')
         self._render_results([], status='ИДЁТ ПОИСК…')
         if hasattr(self, 'log'):
             self.log.insert('end', f'[{datetime.now():%H:%M:%S}] VK поиск: запрос={q or "—"}, регион={region}, город={city}…\n')
@@ -1511,8 +1513,10 @@ class VkusApp:
 
     def _search_worker(self, q, region, city, mode='posts', generation=None, year='Все годы', month='Все месяцы', community_url=''):
         try:
-            if mode == 'comments' and community_url:
+            if community_url and mode == 'comments':
                 found = self.browser.search_community_comments(community_url, q, city, region, year=year, month=month, limit=0)
+            elif community_url and mode == 'posts':
+                found = self.browser.search_community_posts(community_url, q, city, region, year=year, month=month, limit=0)
             else:
                 found = self.browser.search_vk(q, city, region, mode=mode, limit=0, year=year, month=month)
             self.root.after(0, lambda: self._search_finished(found, q, region, city, mode, generation))

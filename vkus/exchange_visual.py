@@ -364,6 +364,7 @@ def _exchange_redraw(self, _event=None):
         ("Avito", "source_avito", "#f18b42"),
         ("YouDo", "source_youdo", "#f4f5ff"),
         ("Профи.ру", "source_profi", "#ff647e"),
+        ("Одноклассники", "source_ok", "#ff9b43"),
         ("Форумы", "source_forums", "#9b8cff"),
     )
     selected = getattr(self, "exchange_sources_selected", set())

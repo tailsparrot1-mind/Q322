@@ -678,8 +678,10 @@ def open_cloud_marketplace_window(parent):
             try:
                 rows = client.list_listings(**params, limit=100, offset=0)
                 error = None
-            except (CloudMarketplaceError, ValueError) as exc:
-                rows, error = [], str(exc)
+            except Exception as exc:
+                # Always resolve the visible loading state, including unexpected
+                # client/runtime failures; never leave the progress bar spinning.
+                rows, error = [], f"{type(exc).__name__}: {exc}"
             result_queue.put((generation, rows, error))
 
         # All Tk calls stay on the main thread. The worker only puts plain data

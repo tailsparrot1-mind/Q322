@@ -270,7 +270,7 @@ export default {
         const { results } = await env.DB.prepare("SELECT id,title,description,amount_minor,currency,duration_days FROM plans WHERE is_active=1 ORDER BY amount_minor").all();
         response = json({ plans: results });
       } else if (url.pathname === "/api/orders" && request.method === "POST") response = await createOrder(request, env);
-      else if (/^\\/api\\/orders\\/[0-9a-f-]{36}$/i.test(url.pathname) && request.method === "GET") {
+      else if (/^\/api\/orders\/[0-9a-f-]{36}$/i.test(url.pathname) && request.method === "GET") {
         response = await getOrderStatus(request, env, url.pathname.split("/").pop()!);
       }
       else if (url.pathname === "/robokassa/result" && request.method === "POST") response = await robokassaResult(request, env);

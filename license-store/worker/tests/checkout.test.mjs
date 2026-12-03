@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import worker from "../dist/index.js";
 
 const plan = {
@@ -14,6 +15,8 @@ const plan = {
 
 function makeEnv({ emailAllowed = true, ipAllowed = true, paymentsConfigured = true } = {}) {
   const calls = [];
+  const statusToken = "a".repeat(64);
+  const statusTokenHash = createHash("sha256").update(statusToken).digest("hex");
   const db = {
     prepare(sql) {
       const statement = {
@@ -22,6 +25,9 @@ function makeEnv({ emailAllowed = true, ipAllowed = true, paymentsConfigured = t
         async first() {
           calls.push({ type: "first", sql, values: this.values });
           if (sql.includes("FROM plans WHERE id=?")) return plan;
+          if (sql.includes("status_token_hash") && this.values[1] === statusTokenHash) {
+            return { id: this.values[0], status: "paid", created_at: "2026-12-04 10:00:00", paid_at: "2026-12-04 10:01:00", delivery_status: "sent" };
+          }
           return null;
         },
         async run() {
@@ -44,7 +50,7 @@ function makeEnv({ emailAllowed = true, ipAllowed = true, paymentsConfigured = t
     calls,
     env: {
       DB: db,
-      ASSETS: { fetch: async () => new Response("asset") },
+      ASSETS: { fetch: async (request) => new Response("asset:" + new URL(request.url).pathname) },
       PUBLIC_BASE_URL: paymentsConfigured ? "https://vkus-license-store.workers.dev" : "https://REPLACE_WITH_WORKERS_DEV_HOST",
       ROBOKASSA_URL: "https://auth.robokassa.ru/Merchant/Index.aspx",
       ROBOKASSA_HASH_ALGORITHM: "SHA-256",
@@ -93,6 +99,7 @@ test("valid checkout creates a pending order and a signed sandbox payment URL", 
   const payload = await response.json();
   assert.equal(payload.status, "pending");
   assert.match(payload.order_id, /^[0-9a-f-]{36}$/i);
+  assert.match(payload.status_token, /^[a-f0-9]{64}$/i);
 
   const paymentUrl = new URL(payload.payment_url);
   assert.equal(paymentUrl.origin, "https://auth.robokassa.ru");
@@ -102,6 +109,9 @@ test("valid checkout creates a pending order and a signed sandbox payment URL", 
   assert.ok(paymentUrl.searchParams.get("SignatureValue"));
   assert.equal(calls.filter(call => call.type === "run").length, 1);
   assert.equal(calls.find(call => call.type === "run").values[0], payload.order_id);
+  const savedTokenHash = calls.find(call => call.type === "run").values[6];
+  assert.equal(savedTokenHash, createHash("sha256").update(payload.status_token).digest("hex"));
+  assert.notEqual(savedTokenHash, payload.status_token);
 });
 
 test("invalid email is rejected before rate-limit or database calls", async () => {
@@ -160,4 +170,47 @@ test("license activation rejects malformed keys before database access", async (
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: "invalid_credentials" });
   assert.deepEqual(calls, []);
+});
+
+
+test("order status requires the opaque bearer token and reveals no personal data", async () => {
+  const { env } = makeEnv();
+  const orderId = "00000000-0000-4000-8000-000000000000";
+  const response = await worker.fetch(new Request("https://vkus-license-store.workers.dev/api/orders/" + orderId, {
+    headers: { Authorization: "Bearer " + "a".repeat(64) },
+  }), env);
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.deepEqual(payload, {
+    order_id: orderId,
+    status: "paid",
+    created_at: "2026-12-04 10:00:00",
+    paid_at: "2026-12-04 10:01:00",
+    license_delivery_status: "sent",
+  });
+  assert.equal("email" in payload, false);
+  assert.equal("license_key" in payload, false);
+});
+
+test("order status hides orders when the bearer token is missing or incorrect", async () => {
+  const { env, calls } = makeEnv();
+  const orderId = "00000000-0000-4000-8000-000000000000";
+  const missing = await worker.fetch(new Request("https://vkus-license-store.workers.dev/api/orders/" + orderId), env);
+  assert.equal(missing.status, 404);
+  assert.deepEqual(await missing.json(), { error: "not_found" });
+  assert.equal(calls.length, 0);
+
+  const wrong = await worker.fetch(new Request("https://vkus-license-store.workers.dev/api/orders/" + orderId, {
+    headers: { Authorization: "Bearer " + "b".repeat(64) },
+  }), env);
+  assert.equal(wrong.status, 404);
+  assert.deepEqual(await wrong.json(), { error: "not_found" });
+});
+
+test("Robokassa return routes serve the dedicated success and failure pages", async () => {
+  const { env } = makeEnv();
+  const success = await worker.fetch(new Request("https://vkus-license-store.workers.dev/robokassa/success"), env);
+  const failure = await worker.fetch(new Request("https://vkus-license-store.workers.dev/robokassa/fail"), env);
+  assert.equal(await success.text(), "asset:/success.html");
+  assert.equal(await failure.text(), "asset:/fail.html");
 });

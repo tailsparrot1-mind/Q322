@@ -41,6 +41,7 @@ Set with `wrangler secret put NAME`. Never paste secrets into chat or commit the
 
 - Verify exact Robokassa signature formula and SHA-256 selection in merchant cabinet.
 - Public order creation now has Cloudflare per-email (5/min) and per-IP (20/min) rate-limit bindings. These are approximate per Cloudflare location, not strict global quotas; add stronger abuse controls/monitoring before public launch.
+- CORS reflects only the exact origin configured in `PUBLIC_BASE_URL`; unrelated `workers.dev` origins are not allowed.
 - Implement secure order-status retrieval and one-time license disclosure/retrieval (the ResultURL response must not disclose the license).
 - Verify Resend domain, sender, and deliverability; test successful email, provider rejection, retry, and terminal failure.
 - Add a cryptographic test suite and end-to-end sandbox tests, including duplicate callback, wrong signature, wrong amount, D1 failure, and callback retry.

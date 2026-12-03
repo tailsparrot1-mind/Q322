@@ -1009,6 +1009,11 @@ def open_cloud_marketplace_window(parent):
     auth_bar.pack_forget()
     gate = tk.Frame(shell, bg="#030817", highlightthickness=0, bd=0)
     gate.place(in_=shell, x=0, y=0, relwidth=1, relheight=1)
+    # Stable handles for UI smoke tests and diagnostics; these do not alter user flows.
+    win._marketplace_client = client
+    win._marketplace_refresh = refresh
+    win._marketplace_gate = gate
+    win._marketplace_cards_frame = cards_frame
     gate_canvas = tk.Canvas(gate, bg="#030817", highlightthickness=0, bd=0)
     gate_canvas.place(relwidth=1, relheight=1)
     gate_image_path = Path(__file__).resolve().parent / "assets" / "marketplace_role_gate.png"

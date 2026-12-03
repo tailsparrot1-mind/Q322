@@ -11,6 +11,8 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
 from pathlib import Path
+import threading
+import webbrowser
 
 from vkus.browser import BrowserManager
 from vkus.connectors import (AvitoPublicSearchConnector, ConnectorRegistry,

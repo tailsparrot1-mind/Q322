@@ -6,6 +6,7 @@ connectors are presented as live data.
 """
 from __future__ import annotations
 
+import queue
 import sqlite3
 import threading
 import tkinter as tk
@@ -565,6 +566,113 @@ def open_cloud_marketplace_window(parent):
         }
         load_status.configure(text="Подключаемся к общей базе · загружаем объявления…", fg="#45d9ff")
         load_progress.start(12)
+        result_queue = queue.Queue(maxsize=1)
+
+        def apply_result(rows, error):
+            if not win.winfo_exists() or generation != refresh_state["generation"]:
+                return
+            load_progress.stop()
+            if error:
+                load_status.configure(text="Не удалось обновить объявления · " + error[:180], fg="#ff8b9b")
+                status_label.configure(text="Ошибка загрузки общей базы")
+                return
+            rows_by_id.clear()
+            selected_id["value"] = None
+            for child in cards_frame.winfo_children():
+                child.destroy()
+            if not rows:
+                empty = tk.Frame(cards_frame, bg="#101f43",
+                                 highlightbackground="#405b91", highlightthickness=1)
+                empty.grid(row=0, column=0, columnspan=2, sticky="nsew",
+                           padx=8, pady=8, ipady=48)
+                tk.Label(empty, text="ПОКА НЕТ ОБЪЯВЛЕНИЙ", bg="#101f43",
+                         fg="#ddaaff", font=("DejaVu Sans", 15, "bold")).pack(pady=(24, 8))
+                tk.Label(empty,
+                         text="Разместите первое предложение или запрос — оно появится здесь для пользователей Vkus.",
+                         bg="#101f43", fg="#b3c3e5", font=("DejaVu Sans", 9),
+                         wraplength=760, justify="center").pack(pady=(0, 18))
+            for index, item in enumerate(rows):
+                key = str(item["id"])
+                rows_by_id[key] = item
+                kind = item.get("kind") or "Ищу"
+                accent = "#b75cff" if kind == "Ищу" else "#24bde9"
+                card = tk.Frame(cards_frame, bg="#101f43",
+                                highlightbackground="#405b91", highlightthickness=1,
+                                padx=18, pady=16)
+                card.grid(row=index // 2, column=index % 2,
+                          columnspan=2 if len(rows) == 1 else 1,
+                          sticky="n" if len(rows) == 1 else "nsew", padx=10, pady=10)
+                if len(rows) == 1:
+                    card.configure(width=780, height=220)
+                    card.grid_propagate(False)
+                stripe = tk.Frame(card, bg=accent, width=4)
+                stripe.place(x=0, y=0, relheight=1)
+                top = tk.Frame(card, bg="#101f43")
+                top.pack(fill="x", padx=(5, 0))
+                badge_bg = "#2b1555" if kind == "Ищу" else "#103c55"
+                badge_text = "ИЩУ" if kind == "Ищу" else "ПРЕДЛАГАЮ"
+                tk.Label(top, text=badge_text, bg=badge_bg, fg=accent,
+                         font=("DejaVu Sans", 8, "bold"), padx=12, pady=5).pack(side="left")
+                created = (item.get("created_at") or "")[:10]
+                tk.Label(top, text=f"ОПУБЛИКОВАНО  {created or '—'}",
+                         bg="#101f43", fg="#8098c6",
+                         font=("DejaVu Sans", 7, "bold")).pack(side="right", padx=(4, 2))
+                tk.Label(card, text=item.get("title") or "Без заголовка",
+                         bg="#101f43", fg="#f6f3ff",
+                         font=("DejaVu Sans", 14, "bold"), anchor="w", justify="left",
+                         wraplength=690).pack(fill="x", padx=(5, 0), pady=(13, 6))
+                summary = (item.get("description") or "").replace("\\n", " ").strip()
+                if len(summary) > 220:
+                    summary = summary[:217] + "…"
+                tk.Label(card, text=summary or "Автор пока не добавил описание.",
+                         bg="#101f43", fg="#b8c7e6", font=("DejaVu Sans", 9),
+                         anchor="w", justify="left", wraplength=690).pack(
+                             fill="x", padx=(5, 0), pady=(0, 14))
+                meta_row = tk.Frame(card, bg="#101f43")
+                meta_row.pack(fill="x", padx=(5, 0))
+                def meta_chip(caption, value, color="#d8c5ff", fill="#1a2c53"):
+                    tk.Label(meta_row, text=f"{caption}  {value}", bg=fill, fg=color,
+                             font=("DejaVu Sans", 8, "bold"), padx=10, pady=6).pack(
+                                 side="left", padx=(0, 8))
+                meta_chip("КАТЕГОРИЯ", item.get("category") or "Другое")
+                meta_chip("ГОРОД", f"⌖ {item.get('city') or 'Не указан'}", "#b9d8ff", "#142b50")
+                if item.get("price") not in (None, ""):
+                    price = f"{item.get('price')} {item.get('currency') or 'RUB'}"
+                    meta_chip("БЮДЖЕТ" if kind == "Ищу" else "ЦЕНА", price,
+                              "#83f0df" if kind == "Ищу" else "#8be7ff",
+                              "#103b4a" if kind == "Ищу" else "#10354b")
+                status_text = item.get("status") or "Активно"
+                tk.Label(meta_row, text=status_text.upper(), bg="#101f43",
+                         fg="#6fe0b4" if status_text == "Активно" else "#a2b0ce",
+                         font=("DejaVu Sans", 7, "bold")).pack(side="right", padx=(4, 2))
+                def choose(_event=None, listing_key=key, selected_card=card):
+                    selected_id["value"] = listing_key
+                    for sibling in cards_frame.winfo_children():
+                        if isinstance(sibling, tk.Frame):
+                            sibling.configure(highlightbackground="#405b91")
+                    selected_card.configure(highlightbackground="#b75cff")
+                    show_details()
+                for widget in (card, top, *card.winfo_children()):
+                    widget.bind("<Button-1>", choose, add="+")
+                    for child in widget.winfo_children():
+                        child.bind("<Button-1>", choose, add="+")
+            load_status.configure(text=f"Найдено объявлений: {len(rows)} · данные общей базы", fg="#75e8c1")
+            status_label.configure(text=f"Объявлений в общей базе: {len(rows)}")
+            show_details()
+
+        def poll_result():
+            if not win.winfo_exists():
+                return
+            try:
+                result_generation, rows, error = result_queue.get_nowait()
+            except queue.Empty:
+                try:
+                    win.after(40, poll_result)
+                except tk.TclError:
+                    pass
+                return
+            if result_generation == refresh_state["generation"]:
+                apply_result(rows, error)
 
         def worker():
             try:
@@ -572,104 +680,11 @@ def open_cloud_marketplace_window(parent):
                 error = None
             except (CloudMarketplaceError, ValueError) as exc:
                 rows, error = [], str(exc)
+            result_queue.put((generation, rows, error))
 
-            def apply_result():
-                if not win.winfo_exists() or generation != refresh_state["generation"]:
-                    return
-                load_progress.stop()
-                if error:
-                    load_status.configure(text="Не удалось обновить объявления · " + error[:180], fg="#ff8b9b")
-                    status_label.configure(text="Ошибка загрузки общей базы")
-                    return
-                rows_by_id.clear()
-                selected_id["value"] = None
-                for child in cards_frame.winfo_children():
-                    child.destroy()
-                if not rows:
-                    empty = tk.Frame(cards_frame, bg="#101f43",
-                                     highlightbackground="#405b91", highlightthickness=1)
-                    empty.grid(row=0, column=0, columnspan=2, sticky="nsew",
-                               padx=8, pady=8, ipady=48)
-                    tk.Label(empty, text="ПОКА НЕТ ОБЪЯВЛЕНИЙ", bg="#101f43",
-                             fg="#ddaaff", font=("DejaVu Sans", 15, "bold")).pack(pady=(24, 8))
-                    tk.Label(empty,
-                             text="Разместите первое предложение или запрос — оно появится здесь для пользователей Vkus.",
-                             bg="#101f43", fg="#b3c3e5", font=("DejaVu Sans", 9),
-                             wraplength=760, justify="center").pack(pady=(0, 18))
-                for index, item in enumerate(rows):
-                    key = str(item["id"])
-                    rows_by_id[key] = item
-                    kind = item.get("kind") or "Ищу"
-                    accent = "#b75cff" if kind == "Ищу" else "#24bde9"
-                    card = tk.Frame(cards_frame, bg="#101f43",
-                                    highlightbackground="#405b91", highlightthickness=1,
-                                    padx=18, pady=16)
-                    card.grid(row=index // 2, column=index % 2,
-                              columnspan=2 if len(rows) == 1 else 1,
-                              sticky="n" if len(rows) == 1 else "nsew", padx=10, pady=10)
-                    if len(rows) == 1:
-                        card.configure(width=780, height=220)
-                        card.grid_propagate(False)
-                    stripe = tk.Frame(card, bg=accent, width=4)
-                    stripe.place(x=0, y=0, relheight=1)
-                    top = tk.Frame(card, bg="#101f43")
-                    top.pack(fill="x", padx=(5, 0))
-                    badge_bg = "#2b1555" if kind == "Ищу" else "#103c55"
-                    badge_text = "ИЩУ" if kind == "Ищу" else "ПРЕДЛАГАЮ"
-                    tk.Label(top, text=badge_text, bg=badge_bg, fg=accent,
-                             font=("DejaVu Sans", 8, "bold"), padx=12, pady=5).pack(side="left")
-                    created = (item.get("created_at") or "")[:10]
-                    tk.Label(top, text=f"ОПУБЛИКОВАНО  {created or '—'}",
-                             bg="#101f43", fg="#8098c6",
-                             font=("DejaVu Sans", 7, "bold")).pack(side="right", padx=(4, 2))
-                    tk.Label(card, text=item.get("title") or "Без заголовка",
-                             bg="#101f43", fg="#f6f3ff",
-                             font=("DejaVu Sans", 14, "bold"), anchor="w", justify="left",
-                             wraplength=690).pack(fill="x", padx=(5, 0), pady=(13, 6))
-                    summary = (item.get("description") or "").replace("\\n", " ").strip()
-                    if len(summary) > 220:
-                        summary = summary[:217] + "…"
-                    tk.Label(card, text=summary or "Автор пока не добавил описание.",
-                             bg="#101f43", fg="#b8c7e6", font=("DejaVu Sans", 9),
-                             anchor="w", justify="left", wraplength=690).pack(
-                                 fill="x", padx=(5, 0), pady=(0, 14))
-                    meta_row = tk.Frame(card, bg="#101f43")
-                    meta_row.pack(fill="x", padx=(5, 0))
-                    def meta_chip(caption, value, color="#d8c5ff", fill="#1a2c53"):
-                        tk.Label(meta_row, text=f"{caption}  {value}", bg=fill, fg=color,
-                                 font=("DejaVu Sans", 8, "bold"), padx=10, pady=6).pack(
-                                     side="left", padx=(0, 8))
-                    meta_chip("КАТЕГОРИЯ", item.get("category") or "Другое")
-                    meta_chip("ГОРОД", f"⌖ {item.get('city') or 'Не указан'}", "#b9d8ff", "#142b50")
-                    if item.get("price") not in (None, ""):
-                        price = f"{item.get('price')} {item.get('currency') or 'RUB'}"
-                        meta_chip("БЮДЖЕТ" if kind == "Ищу" else "ЦЕНА", price,
-                                  "#83f0df" if kind == "Ищу" else "#8be7ff",
-                                  "#103b4a" if kind == "Ищу" else "#10354b")
-                    status_text = item.get("status") or "Активно"
-                    tk.Label(meta_row, text=status_text.upper(), bg="#101f43",
-                             fg="#6fe0b4" if status_text == "Активно" else "#a2b0ce",
-                             font=("DejaVu Sans", 7, "bold")).pack(side="right", padx=(4, 2))
-                    def choose(_event=None, listing_key=key, selected_card=card):
-                        selected_id["value"] = listing_key
-                        for sibling in cards_frame.winfo_children():
-                            if isinstance(sibling, tk.Frame):
-                                sibling.configure(highlightbackground="#405b91")
-                        selected_card.configure(highlightbackground="#b75cff")
-                        show_details()
-                    for widget in (card, top, *card.winfo_children()):
-                        widget.bind("<Button-1>", choose, add="+")
-                        for child in widget.winfo_children():
-                            child.bind("<Button-1>", choose, add="+")
-                load_status.configure(text=f"Найдено объявлений: {len(rows)} · данные общей базы", fg="#75e8c1")
-                status_label.configure(text=f"Объявлений в общей базе: {len(rows)}")
-                show_details()
-
-            try:
-                win.after(0, apply_result)
-            except tk.TclError:
-                pass
-
+        # All Tk calls stay on the main thread. The worker only puts plain data
+        # into a thread-safe queue; Tk's event loop polls it with after().
+        win.after(40, poll_result)
         threading.Thread(target=worker, daemon=True, name="vkus-marketplace-load").start()
 
     def show_details(_event=None):

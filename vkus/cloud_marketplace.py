@@ -275,8 +275,8 @@ class SupabaseMarketplaceClient:
     def _safe_filter_text(value: str, *, max_length: int = 120) -> str:
         """Return plain text safe to embed inside a PostgREST filter value."""
         value = str(value or "")[:max_length]
-        value = re.sub(r"[^\\w\\s-]", " ", value, flags=re.UNICODE)
-        return re.sub(r"\\s+", " ", value).strip()
+        value = re.sub(r"[^\w\s-]", " ", value, flags=re.UNICODE)
+        return re.sub(r"\s+", " ", value).strip()
 
     @classmethod
     def _safe_search_terms(cls, value: str, *, max_terms: int = 8) -> list[str]:

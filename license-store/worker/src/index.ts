@@ -72,6 +72,12 @@ async function sha256(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
 
+function makeStatusToken(): string {
+  return [...crypto.getRandomValues(new Uint8Array(32))]
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 export async function signature(value: string, algorithm: string): Promise<string> {
   const normalized = algorithm.trim().toUpperCase().replace("_", "-");
   if (!["SHA-256", "SHA-384", "SHA-512"].includes(normalized)) {
@@ -155,10 +161,12 @@ async function createOrder(request: Request, env: Env): Promise<Response> {
   if (!env.ROBOKASSA_MERCHANT_LOGIN || !env.ROBOKASSA_PASSWORD_1 || !env.PUBLIC_BASE_URL || env.PUBLIC_BASE_URL.includes("REPLACE_")) return json({ error: "payments_not_configured" }, 503);
 
   const orderId = crypto.randomUUID();
+  const statusToken = makeStatusToken();
+  const statusTokenHash = await sha256(statusToken);
   const amount = money(plan.amount_minor);
   const invId = String(Date.now()) + String(crypto.getRandomValues(new Uint16Array(1))[0]).padStart(5, "0");
-  await env.DB.prepare("INSERT INTO orders (id,plan_id,email,amount_minor,currency,status,robokassa_inv_id) VALUES (?,?,?,?,?,'pending',?)")
-    .bind(orderId, plan.id, email, plan.amount_minor, plan.currency, invId).run();
+  await env.DB.prepare("INSERT INTO orders (id,plan_id,email,amount_minor,currency,status,robokassa_inv_id,status_token_hash) VALUES (?,?,?,?,?,'pending',?,?)")
+    .bind(orderId, plan.id, email, plan.amount_minor, plan.currency, invId, statusTokenHash).run();
 
   const sign = await signature(`${env.ROBOKASSA_MERCHANT_LOGIN}:${amount}:${invId}:${env.ROBOKASSA_PASSWORD_1}:Shp_order=${orderId}`, env.ROBOKASSA_HASH_ALGORITHM || "SHA-256");
   const url = new URL(env.ROBOKASSA_URL);
@@ -172,7 +180,7 @@ async function createOrder(request: Request, env: Env): Promise<Response> {
   url.searchParams.set("Email", email);
   url.searchParams.set("IsTest", "1");
   url.searchParams.set("Shp_order", orderId);
-  return json({ order_id: orderId, payment_url: url.toString(), status: "pending" }, 201);
+  return json({ order_id: orderId, status_token: statusToken, payment_url: url.toString(), status: "pending" }, 201);
 }
 
 async function robokassaResult(request: Request, env: Env): Promise<Response> {
@@ -215,6 +223,27 @@ async function robokassaResult(request: Request, env: Env): Promise<Response> {
   return text(`OK${invId}`);
 }
 
+async function getOrderStatus(request: Request, env: Env, orderId: string): Promise<Response> {
+  const authorization = request.headers.get("Authorization") || "";
+  const match = authorization.match(/^Bearer ([a-f0-9]{64})$/i);
+  if (!match) return json({ error: "not_found" }, 404);
+
+  const tokenHash = await sha256(match[1].toLowerCase());
+  const order = await env.DB.prepare(
+    "SELECT o.id,o.status,o.created_at,o.paid_at,l.delivery_status FROM orders o LEFT JOIN licenses l ON l.order_id=o.id WHERE o.id=? AND o.status_token_hash=?"
+  ).bind(orderId, tokenHash).first<{
+    id: string; status: string; created_at: string; paid_at: string | null; delivery_status: string | null;
+  }>();
+  if (!order) return json({ error: "not_found" }, 404);
+  return json({
+    order_id: order.id,
+    status: order.status,
+    created_at: order.created_at,
+    paid_at: order.paid_at,
+    license_delivery_status: order.delivery_status,
+  });
+}
+
 async function activate(request: Request, env: Env): Promise<Response> {
   const body = await request.json().catch(() => null) as { license_key?: unknown; installation_id?: unknown; app_version?: unknown } | null;
   if (!body || typeof body.license_key !== "string" || typeof body.installation_id !== "string") return json({ error: "invalid_request" }, 400);
@@ -241,10 +270,13 @@ export default {
         const { results } = await env.DB.prepare("SELECT id,title,description,amount_minor,currency,duration_days FROM plans WHERE is_active=1 ORDER BY amount_minor").all();
         response = json({ plans: results });
       } else if (url.pathname === "/api/orders" && request.method === "POST") response = await createOrder(request, env);
+      else if (/^\\/api\\/orders\\/[0-9a-f-]{36}$/i.test(url.pathname) && request.method === "GET") {
+        response = await getOrderStatus(request, env, url.pathname.split("/").pop()!);
+      }
       else if (url.pathname === "/robokassa/result" && request.method === "POST") response = await robokassaResult(request, env);
       else if (url.pathname === "/api/licenses/activate" && request.method === "POST") response = await activate(request, env);
-      else if (url.pathname === "/robokassa/success" && request.method === "GET") response = text("Платёж отправлен на проверку. Вернитесь в Vkus и обновите статус заказа.");
-      else if (url.pathname === "/robokassa/fail" && request.method === "GET") response = text("Оплата не завершена. Заказ сохранён, лицензия не выдана.");
+      else if (url.pathname === "/robokassa/success" && request.method === "GET") response = await env.ASSETS.fetch(new Request(new URL("/success.html", request.url)));
+      else if (url.pathname === "/robokassa/fail" && request.method === "GET") response = await env.ASSETS.fetch(new Request(new URL("/fail.html", request.url)));
       else if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/robokassa/")) response = json({ error: "not_found" }, 404);
       else response = await env.ASSETS.fetch(request);
     } catch {

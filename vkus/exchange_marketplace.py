@@ -601,10 +601,9 @@ def open_cloud_marketplace_window(parent):
                                 padx=18, pady=16)
                 card.grid(row=index // 2, column=index % 2,
                           columnspan=2 if len(rows) == 1 else 1,
-                          sticky="n" if len(rows) == 1 else "nsew", padx=10, pady=10)
-                if len(rows) == 1:
-                    card.configure(width=780, height=220)
-                    card.grid_propagate(False)
+                          sticky="nsew", padx=10, pady=10)
+                # Let cards use the available width; fixed pixel widths caused
+                # clipping on smaller VMware windows and high-DPI displays.
                 stripe = tk.Frame(card, bg=accent, width=4)
                 stripe.place(x=0, y=0, relheight=1)
                 top = tk.Frame(card, bg="#101f43")
@@ -617,17 +616,23 @@ def open_cloud_marketplace_window(parent):
                 tk.Label(top, text=f"ОПУБЛИКОВАНО  {created or '—'}",
                          bg="#101f43", fg="#8098c6",
                          font=("DejaVu Sans", 7, "bold")).pack(side="right", padx=(4, 2))
-                tk.Label(card, text=item.get("title") or "Без заголовка",
+                title_label = tk.Label(card, text=item.get("title") or "Без заголовка",
                          bg="#101f43", fg="#f6f3ff",
                          font=("DejaVu Sans", 14, "bold"), anchor="w", justify="left",
-                         wraplength=690).pack(fill="x", padx=(5, 0), pady=(13, 6))
+                         wraplength=690)
+                title_label.pack(fill="x", padx=(5, 0), pady=(13, 6))
                 summary = (item.get("description") or "").replace("\\n", " ").strip()
                 if len(summary) > 220:
                     summary = summary[:217] + "…"
-                tk.Label(card, text=summary or "Автор пока не добавил описание.",
+                summary_label = tk.Label(card, text=summary or "Автор пока не добавил описание.",
                          bg="#101f43", fg="#b8c7e6", font=("DejaVu Sans", 9),
-                         anchor="w", justify="left", wraplength=690).pack(
-                             fill="x", padx=(5, 0), pady=(0, 14))
+                         anchor="w", justify="left", wraplength=690)
+                summary_label.pack(fill="x", padx=(5, 0), pady=(0, 14))
+                def resize_text(event, title=title_label, description=summary_label):
+                    wrap = max(180, event.width - 55)
+                    title.configure(wraplength=wrap)
+                    description.configure(wraplength=wrap)
+                card.bind("<Configure>", resize_text, add="+")
                 meta_row = tk.Frame(card, bg="#101f43")
                 meta_row.pack(fill="x", padx=(5, 0))
                 def meta_chip(caption, value, color="#d8c5ff", fill="#1a2c53"):

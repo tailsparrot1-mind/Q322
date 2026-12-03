@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -270,6 +271,18 @@ class SupabaseMarketplaceClient:
                 self._delete_secure_session()
                 self.session_persistence_available = bool(self._keyring())
 
+    @staticmethod
+    def _safe_filter_text(value: str, *, max_length: int = 120) -> str:
+        """Return plain text safe to embed inside a PostgREST filter value."""
+        value = str(value or "")[:max_length]
+        value = re.sub(r"[^\\w\\s-]", " ", value, flags=re.UNICODE)
+        return re.sub(r"\\s+", " ", value).strip()
+
+    @classmethod
+    def _safe_search_terms(cls, value: str, *, max_terms: int = 8) -> list[str]:
+        cleaned = cls._safe_filter_text(value, max_length=240)
+        return cleaned.split()[:max_terms]
+
     def list_listings(self, *, search: str = "", kind: str = "Все типы",
                       category: str = "Все категории", city: str = "",
                       limit: int = 50, offset: int = 0) -> list[dict]:
@@ -285,13 +298,24 @@ class SupabaseMarketplaceClient:
         if category != "Все категории":
             query["category"] = "eq." + category
         if city.strip():
-            query["city"] = "ilike.*" + city.strip() + "*"
+            city_value = self._safe_filter_text(city, max_length=80)
+            if city_value:
+                query["city"] = "ilike.*" + city_value + "*"
         if search.strip():
-            safe = search.strip().replace("%", r"\%").replace("_", r"\_").replace("*", r"\*")
-            query["or"] = (
-                f"(title.ilike.*{safe}*,description.ilike.*{safe}*,"
-                f"city.ilike.*{safe}*,category.ilike.*{safe}*)"
-            )
+            # PostgREST filter expressions have their own grammar. Never insert
+            # raw user punctuation into that grammar: it can break the query or
+            # change its meaning. Search each word across the searchable fields
+            # and require every word to match at least one field.
+            terms = self._safe_search_terms(search)
+            if terms:
+                fields = ("title", "description", "city", "category")
+                groups = [
+                    "or(" + ",".join(
+                        f"{field}.ilike.*{term}*" for field in fields
+                    ) + ")"
+                    for term in terms
+                ]
+                query["and"] = "(" + ",".join(groups) + ")"
         result = self._request("GET", "/rest/v1/marketplace_listings",
                                authenticated=self.is_authenticated, query=query)
         return result or []

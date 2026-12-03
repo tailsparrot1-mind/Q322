@@ -1,6 +1,8 @@
 interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  ORDER_EMAIL_RATE_LIMITER?: RateLimit;
+  ORDER_IP_RATE_LIMITER?: RateLimit;
   PUBLIC_BASE_URL: string;
   ROBOKASSA_URL: string;
   ROBOKASSA_HASH_ALGORITHM: string;
@@ -128,6 +130,18 @@ async function createOrder(request: Request, env: Env): Promise<Response> {
   const email = body.email.trim().toLowerCase();
   if (!/^[a-z0-9._%+-]{1,64}@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email) || email.length > 254) return json({ error: "invalid_email" }, 400);
   if (!/^[a-z0-9_-]{1,48}$/i.test(planId)) return json({ error: "invalid_plan" }, 400);
+
+  // Rate-limit unauthenticated checkout before touching D1. Cloudflare's
+  // counters are approximate and scoped to a Cloudflare location.
+  if (env.ORDER_EMAIL_RATE_LIMITER) {
+    const { success } = await env.ORDER_EMAIL_RATE_LIMITER.limit({ key: email });
+    if (!success) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
+  }
+  if (env.ORDER_IP_RATE_LIMITER) {
+    const ip = request.headers.get("CF-Connecting-IP") || "local";
+    const { success } = await env.ORDER_IP_RATE_LIMITER.limit({ key: ip });
+    if (!success) return json({ error: "rate_limited" }, 429, { "retry-after": "60" });
+  }
 
   const plan = await env.DB.prepare("SELECT id,title,description,amount_minor,currency,duration_days,is_active FROM plans WHERE id=? AND is_active=1").bind(planId).first<Plan>();
   if (!plan) return json({ error: "plan_unavailable" }, 404);

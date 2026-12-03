@@ -660,13 +660,20 @@ class VkusApp:
         self.exchange_search_request = request
         self.exchange_search_scope = scope
 
+        unavailable_sources = [name for name in sources if name != 'VK']
         if 'VK' not in sources:
-            unavailable = ', '.join(sources)
+            unavailable = ', '.join(unavailable_sources)
             messagebox.showinfo('Vkus — источники поиска',
-                'В выбранном наборе пока нет подключённого внешнего коннектора. '
-                'Реальный поиск сейчас доступен через VK.\n\n'
+                'В выбранном наборе пока нет работающего коннектора. '
+                'Реальный внешний поиск сейчас доступен только через VK.\n\n'
                 f'Ожидают подключения: {unavailable}.', parent=self.exchange_window)
             return
+        if unavailable_sources:
+            messagebox.showwarning('Vkus — частичный запуск',
+                'Сейчас будет выполнен поиск только через VK. '
+                'Остальные площадки не подключены и не будут считаться проверенными.\n\n'
+                'Ожидают подключения: ' + ', '.join(unavailable_sources),
+                parent=self.exchange_window)
 
         # Deliberately do not fall back to global VK search: the intended test is
         # inside a relevant community, not a broad platform-wide query.

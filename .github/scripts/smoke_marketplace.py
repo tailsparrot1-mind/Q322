@@ -41,8 +41,7 @@ while time.monotonic() < deadline:
     if market_status.cget("text").startswith("Найдено объявлений:"):
         break
     time.sleep(0.01)
-assert market_status.cget("text").startswith("Найдено объявлений:"), \\
-    "Marketplace background load did not complete or update its status"
+assert market_status.cget("text").startswith("Найдено объявлений:"), "Marketplace background load did not complete or update its status"
 
 out = Path("artifacts")
 out.mkdir(exist_ok=True)

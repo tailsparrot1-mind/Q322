@@ -1671,11 +1671,14 @@ class VkusApp:
             avatar.create_oval(4,4,42,42,outline=CYAN if idx%2==0 else PURPLE,width=2)
             initials=''.join(x[0] for x in author.split()[:2]) or 'VK';avatar.create_text(23,23,text=initials[:3],fill='#fff',font=('TkDefaultFont',7,'bold'))
             body=tk.Frame(card,bg='#071426');body.pack(side='left',fill='both',expand=True,padx=(0,10),pady=9)
-            name_line=author or 'Автор VK не определён'; name_line += (f'  @{username}' if username and username.lower()!=author.lower() else '')
+            name_line=author or f'Автор {platform_name} не указан'; name_line += (f'  @{username}' if username and username.lower()!=author.lower() else '')
             tk.Label(body,text=name_line,bg='#071426',fg='#edf4ff',anchor='w',font=('TkDefaultFont',10,'bold')).pack(fill='x')
             tk.Label(body,text=f'⌖ {city or "Город не указан"}   •   {platform_name}   •   {"КОММЕНТАРИЙ" if kind=="comments" else "ПУБЛИЧНОЕ ОБЪЯВЛЕНИЕ"}   •   {age}',bg='#071426',fg='#6f93c3',anchor='w',font=('TkDefaultFont',7)).pack(fill='x',pady=(2,0))
             tk.Label(body,text=text_value,bg='#071426',fg='#d9e7ff',anchor='w',justify='left',wraplength=760,font=('TkDefaultFont',9)).pack(fill='x',pady=(7,0))
-            NeonMessageButton(card,text='✈  СООБЩЕНИЕ',command=lambda r=result:self._add_search_contact(r),width=158,height=38).pack(side='right',padx=10,pady=10)
+            if kind == 'public_listing' and source_url:
+                NeonMessageButton(card,text='↗  ОТКРЫТЬ',command=lambda url=source_url:webbrowser.open(url),width=128,height=38).pack(side='right',padx=10,pady=10)
+            else:
+                NeonMessageButton(card,text='✈  СООБЩЕНИЕ',command=lambda r=result:self._add_search_contact(r),width=158,height=38).pack(side='right',padx=10,pady=10)
         self._results_frame_configure()
 
     def _add_search_contact(self, result):

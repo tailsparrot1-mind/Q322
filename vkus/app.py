@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from vkus.browser import BrowserManager
+from vkus.connectors import ConnectorRegistry, VKCommunityConnector
 from vkus.checks import build_checks
 from vkus.check_runner import CheckRunner, CheckResult
 from vkus.storage import load_settings, save_settings, setup_logging
@@ -114,6 +115,8 @@ class VkusApp:
         self.settings = load_settings()
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
+        self.connectors = ConnectorRegistry({'VK': VKCommunityConnector(self.browser)})
+        self.exchange_connector_status_cache = {}
         self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
         self.status = {c.key: None for c in self.checks}
@@ -428,9 +431,17 @@ class VkusApp:
                          font=('DejaVu Sans', 11)).pack(expand=True)
         page.pack(fill='both', expand=True)
 
+    def _refresh_exchange_connector_statuses(self):
+        """Refresh truthful per-platform states; never infer readiness from selection."""
+        self.exchange_connector_status_cache = {
+            status.platform: status for status in self.connectors.statuses()
+        }
+        return self.exchange_connector_status_cache
+
     def _show_exchange(self):
         """Display Биржа as a full in-app tab, matching the approved full-screen reference."""
         self._set_nav_active('Биржа')
+        self._refresh_exchange_connector_statuses()
         if getattr(self, 'app_header', None) is not None:
             self.app_header.pack_forget()
         if getattr(self, 'body', None) is not None:

@@ -13,7 +13,9 @@ from datetime import datetime
 from pathlib import Path
 
 from vkus.browser import BrowserManager
-from vkus.connectors import ConnectorRegistry, VKCommunityConnector
+from vkus.connectors import (AvitoPublicSearchConnector, ConnectorRegistry,
+                             OdnoklassnikiPublicSearchConnector,
+                             ProfiRuConnector, VKCommunityConnector)
 from vkus.checks import build_checks
 from vkus.check_runner import CheckRunner, CheckResult
 from vkus.storage import load_settings, save_settings, setup_logging
@@ -115,7 +117,12 @@ class VkusApp:
         self.settings = load_settings()
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
-        self.connectors = ConnectorRegistry({'VK': VKCommunityConnector(self.browser)})
+        self.connectors = ConnectorRegistry({
+            'VK': VKCommunityConnector(self.browser),
+            'Avito': AvitoPublicSearchConnector(self.browser),
+            'Одноклассники': OdnoklassnikiPublicSearchConnector(self.browser),
+            'Профи.ру': ProfiRuConnector(),
+        })
         self.exchange_connector_status_cache = {}
         self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
@@ -623,6 +630,50 @@ class VkusApp:
             return
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
+    def _show_public_platform_search(self, request, platforms):
+        """Run public Avito/OK searches without claiming unsupported sources."""
+        self._show_search()
+        self.search_query_var.set(request['query'])
+        self.city_var.set(request['city'])
+        self.results_count.config(text='Поиск по публичным страницам…')
+        self._render_results([], status='ПОИСК НА ПУБЛИЧНЫХ СТРАНИЦАХ')
+        if hasattr(self, 'search_progress'):
+            self.search_progress.start(12)
+
+        def finish(hits, errors):
+            if hasattr(self, 'search_progress'):
+                self.search_progress.stop()
+            rows = [
+                (hit.text, '', hit.platform, hit.source_url, '', 'public_listing',
+                 hit.platform, '', hit.city or request['city'], hit.source_url)
+                for hit in hits
+            ]
+            self._render_results(rows, error='\n'.join(errors) if errors and not rows else None,
+                                 status='ПУБЛИЧНЫХ РЕЗУЛЬТАТОВ НЕ НАЙДЕНО' if not rows and not errors else None)
+            self.results_count.config(
+                text=f'Найдено: {len(rows)}' +
+                     (f' · Ошибки: {len(errors)}' if errors else '')
+            )
+            if errors and rows:
+                messagebox.showwarning('Vkus — частичный результат', '\n'.join(errors),
+                                       parent=self.root)
+
+        def worker():
+            from vkus.connectors import SearchRequest
+            hits, errors = [], []
+            search_request = SearchRequest(
+                query=request['query'], city=request['city'],
+                region='', period=request['period']
+            )
+            for platform in platforms:
+                try:
+                    hits.extend(self.connectors.get(platform).search(search_request, limit=30))
+                except Exception as exc:
+                    errors.append(f'{platform}: {exc}')
+            self.root.after(0, lambda: finish(hits, errors))
+
+        threading.Thread(target=worker, daemon=True).start()
+
     def _exchange_find(self, all_sources=False):
         """Route the audience brief into the real VK connector when selected.
 
@@ -637,7 +688,7 @@ class VkusApp:
                 'Укажите нишу, для которой нужно найти целевую аудиторию. Например: «цветочный магазин».',
                 parent=self.exchange_window)
             return
-        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
+        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Одноклассники', 'Форумы')
         selected = set(getattr(self, 'exchange_sources_selected', set()))
         if all_sources:
             sources, scope = list(source_order), 'all'
@@ -660,14 +711,23 @@ class VkusApp:
         self.exchange_search_request = request
         self.exchange_search_scope = scope
 
-        unavailable_sources = [name for name in sources if name != 'VK']
+        public_sources = [name for name in sources if name in ('Avito', 'Одноклассники')]
+        if 'VK' not in sources and public_sources:
+            self._show_public_platform_search(request, public_sources)
+            return
+        unavailable_sources = [name for name in sources
+                               if name not in ('VK', 'Avito', 'Одноклассники')]
         if 'VK' not in sources:
-            unavailable = ', '.join(unavailable_sources)
+            unavailable = ', '.join(unavailable_sources or sources)
             messagebox.showinfo('Vkus — источники поиска',
-                'В выбранном наборе пока нет работающего коннектора. '
-                'Реальный внешний поиск сейчас доступен только через VK.\n\n'
+                'Для выбранных источников пока нет рабочего сценария поиска.\n\n'
                 f'Ожидают подключения: {unavailable}.', parent=self.exchange_window)
             return
+        if public_sources:
+            messagebox.showwarning('Vkus — частичный запуск',
+                'VK и публичные страницы Avito/Одноклассников проверяются раздельно. '
+                'Сейчас запускается сценарий VK; для других площадок выберите их отдельно.',
+                parent=self.exchange_window)
         if unavailable_sources:
             messagebox.showwarning('Vkus — частичный запуск',
                 'Сейчас будет выполнен поиск только через VK. '
@@ -1600,6 +1660,7 @@ class VkusApp:
         self.results_canvas.yview_moveto(0)
         for idx,result in enumerate(results):
             text_value=result[0] if len(result)>0 else ''
+            platform_name=result[2] if len(result)>2 else 'VK'
             age=result[2] if len(result)>2 else 'VK';source_url=result[3] if len(result)>3 else ''
             profile_url=result[4] if len(result)>4 else '';kind=result[5] if len(result)>5 else self.search_mode_var.get()
             author=result[6] if len(result)>6 else '';username=result[7] if len(result)>7 else ''
@@ -1612,7 +1673,7 @@ class VkusApp:
             body=tk.Frame(card,bg='#071426');body.pack(side='left',fill='both',expand=True,padx=(0,10),pady=9)
             name_line=author or 'Автор VK не определён'; name_line += (f'  @{username}' if username and username.lower()!=author.lower() else '')
             tk.Label(body,text=name_line,bg='#071426',fg='#edf4ff',anchor='w',font=('TkDefaultFont',10,'bold')).pack(fill='x')
-            tk.Label(body,text=f'⌖ {city or "Город не указан"}   •   VK   •   {"КОММЕНТАРИЙ" if kind=="comments" else "ПОСТ"}   •   {age}',bg='#071426',fg='#6f93c3',anchor='w',font=('TkDefaultFont',7)).pack(fill='x',pady=(2,0))
+            tk.Label(body,text=f'⌖ {city or "Город не указан"}   •   {platform_name}   •   {"КОММЕНТАРИЙ" if kind=="comments" else "ПУБЛИЧНОЕ ОБЪЯВЛЕНИЕ"}   •   {age}',bg='#071426',fg='#6f93c3',anchor='w',font=('TkDefaultFont',7)).pack(fill='x',pady=(2,0))
             tk.Label(body,text=text_value,bg='#071426',fg='#d9e7ff',anchor='w',justify='left',wraplength=760,font=('TkDefaultFont',9)).pack(fill='x',pady=(7,0))
             NeonMessageButton(card,text='✈  СООБЩЕНИЕ',command=lambda r=result:self._add_search_contact(r),width=158,height=38).pack(side='right',padx=10,pady=10)
         self._results_frame_configure()

@@ -22,6 +22,7 @@ async function checkOrder() {
   const orderId = order.order_id;
   const token = order.status_token;
   show("Ожидаем серверное подтверждение платежа…");
+  let paymentConfirmed = false;
 
   for (let attempt = 0; attempt < 30; attempt += 1) {
     try {
@@ -38,6 +39,7 @@ async function checkOrder() {
       const data = await response.json();
 
       if (data.status === "paid") {
+        paymentConfirmed = true;
         if (data.license_delivery_status === "sent") {
           show("Оплата подтверждена. Лицензионный ключ отправлен на указанный email.");
         } else if (data.license_delivery_status === "failed") {
@@ -59,7 +61,9 @@ async function checkOrder() {
     await wait(2000);
   }
 
-  show("Платёж пока не подтверждён. Не оплачивайте заказ повторно: обновите страницу чуть позже или проверьте почту.");
+  show(paymentConfirmed
+    ? "Оплата подтверждена, но письмо с ключом ещё не отправлено. Проверьте почту позже; повторно оплачивать заказ не нужно."
+    : "Платёж пока не подтверждён. Не оплачивайте заказ повторно: обновите страницу чуть позже или проверьте почту.");
   sessionStorage.removeItem("vkus_order_status");
 }
 

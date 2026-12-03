@@ -187,6 +187,10 @@ class PublicSiteSearchConnector:
                         continue
                     if not text or len(text) < 24 or href in seen:
                         continue
+                    query_terms = [term.lower() for term in request.query.split()
+                                   if len(term) >= 3]
+                    if query_terms and not any(term in text.lower() for term in query_terms):
+                        continue
                     if any(token in href.lower() for token in
                            ("/login", "/signup", "/help", "/static", "/oauth")):
                         continue

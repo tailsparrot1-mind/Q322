@@ -377,9 +377,17 @@ def _exchange_redraw(self, _event=None):
             rounded(left, 610, left + 132, 691, "#09132e", "#293c78", 16, 1)
         image_icon(wordmark, left + 66, 632, 42, 32)
         label(left + 66, 657, name, 10, "#edf2ff", "bold", "n", width=116, fit=True)
-        connected = name == "VK"
-        status_text = "КОННЕКТОР ГОТОВ" if connected else "НЕТ КОННЕКТОРА"
-        status_color = "#62e7bd" if connected else "#8795b8"
+        status = getattr(self, "exchange_connector_status_cache", {}).get(name)
+        state = getattr(status, "state", "not_configured")
+        status_map = {
+            "ready": ("СЕССИЯ ПОДТВЕРЖДЕНА", "#62e7bd"),
+            "needs_login": ("НУЖЕН ВХОД", "#ffcb70"),
+            "error": ("ОШИБКА ПРОВЕРКИ", "#ff7189"),
+            "not_configured": ("НЕТ КОННЕКТОРА", "#8795b8"),
+        }
+        status_text, status_color = status_map.get(
+            state, ("СТАТУС НЕИЗВЕСТЕН", "#8795b8")
+        )
         label(left + 66, 678, status_text, 6, status_color, "bold", "n",
               width=126, fit=True)
 

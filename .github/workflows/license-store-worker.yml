@@ -47,11 +47,15 @@ jobs:
           # served by the same Worker, not merely that the JSON API responds.
           home="$(curl -fsS http://127.0.0.1:8787/)"
           echo "$home" | grep -Fq 'Vkus'
+          echo "$home" | grep -Fq '<script src="/app.js" defer></script>'
+          if echo "$home" | grep -Fq '<script>'; then echo "Inline storefront script violates strict CSP"; exit 1; fi
+          app_js="$(curl -fsS http://127.0.0.1:8787/app.js)"
+          echo "$app_js" | grep -Fq 'loadPlans'
           success="$(curl -fsS http://127.0.0.1:8787/robokassa/success)"
           echo "$success" | grep -Fq 'Проверяем оплату'
           fail="$(curl -fsS http://127.0.0.1:8787/robokassa/fail)"
           echo "$fail" | grep -Fq 'Оплата не завершена'
           status_js="$(curl -fsS http://127.0.0.1:8787/status.js)"
           echo "$status_js" | grep -Fq 'checkOrder'
-          echo "Storefront, success/fail pages, and status polling asset served successfully."
+          echo "Storefront, CSP-compatible app.js, success/fail pages, and status polling asset served successfully."
       - run: npx wrangler --version

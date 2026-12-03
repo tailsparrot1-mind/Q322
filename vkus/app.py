@@ -646,8 +646,8 @@ class VkusApp:
             if hasattr(self, 'search_progress'):
                 self.search_progress.stop()
             rows = [
-                (hit.text, '', hit.platform, hit.source_url, '', 'public_listing',
-                 hit.platform, '', hit.city or request['city'], hit.source_url)
+                (hit.text, '', 'публичная выдача', hit.source_url, '', 'public_listing',
+                 '', '', hit.city or request['city'], hit.source_url, hit.platform)
                 for hit in hits
             ]
             self._render_results(rows, error='\n'.join(errors) if errors and not rows else None,
@@ -1662,7 +1662,7 @@ class VkusApp:
         self.results_canvas.yview_moveto(0)
         for idx,result in enumerate(results):
             text_value=result[0] if len(result)>0 else ''
-            platform_name=result[2] if len(result)>2 else 'VK'
+            platform_name=result[10] if len(result)>10 else 'VK'
             age=result[2] if len(result)>2 else 'VK';source_url=result[3] if len(result)>3 else ''
             profile_url=result[4] if len(result)>4 else '';kind=result[5] if len(result)>5 else self.search_mode_var.get()
             author=result[6] if len(result)>6 else '';username=result[7] if len(result)>7 else ''
@@ -1671,7 +1671,7 @@ class VkusApp:
             accent=tk.Frame(card,bg=CYAN if idx%2==0 else PURPLE,width=4);accent.pack(side='left',fill='y')
             avatar=tk.Canvas(card,width=46,height=46,bg='#071426',highlightthickness=0);avatar.pack(side='left',padx=(11,9),pady=10)
             avatar.create_oval(4,4,42,42,outline=CYAN if idx%2==0 else PURPLE,width=2)
-            initials=''.join(x[0] for x in author.split()[:2]) or 'VK';avatar.create_text(23,23,text=initials[:3],fill='#fff',font=('TkDefaultFont',7,'bold'))
+            initials=''.join(x[0] for x in author.split()[:2]) or platform_name[:2].upper();avatar.create_text(23,23,text=initials[:3],fill='#fff',font=('TkDefaultFont',7,'bold'))
             body=tk.Frame(card,bg='#071426');body.pack(side='left',fill='both',expand=True,padx=(0,10),pady=9)
             name_line=author or f'Автор {platform_name} не указан'; name_line += (f'  @{username}' if username and username.lower()!=author.lower() else '')
             tk.Label(body,text=name_line,bg='#071426',fg='#edf4ff',anchor='w',font=('TkDefaultFont',10,'bold')).pack(fill='x')

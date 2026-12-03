@@ -130,7 +130,7 @@ def _exchange_redraw(self, _event=None):
         try:
             from PIL import Image, ImageTk
             if name.startswith("source_"):
-                source_name = {"source_vk":"vk", "source_telegram":"telegram", "source_avito":"avito", "source_youdo":"youdo", "source_profi":"profi", "source_forums":"forums"}.get(name, "")
+                source_name = {"source_vk":"vk", "source_telegram":"telegram", "source_avito":"avito", "source_youdo":"youdo", "source_profi":"profi", "source_ok":"ok", "source_forums":"forums"}.get(name, "")
                 if not source_name:
                     return
                 asset_name = {"vk": "vk_brand_vector", "telegram": "telegram_brand_vector"}.get(source_name, source_name)
@@ -382,6 +382,7 @@ def _exchange_redraw(self, _event=None):
         state = getattr(status, "state", "not_configured")
         status_map = {
             "ready": ("СЕССИЯ ПОДТВЕРЖДЕНА", "#62e7bd"),
+            "browser_ready": ("БРАУЗЕР ДОСТУПЕН", "#ffcb70"),
             "needs_login": ("НУЖЕН ВХОД", "#ffcb70"),
             "error": ("ОШИБКА ПРОВЕРКИ", "#ff7189"),
             "not_configured": ("НЕТ КОННЕКТОРА", "#8795b8"),

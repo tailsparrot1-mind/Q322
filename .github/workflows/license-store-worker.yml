@@ -42,4 +42,16 @@ jobs:
           plans="$(curl -sS http://127.0.0.1:8787/api/plans)"
           echo "Plans response: $plans"
           echo "$plans" | grep -Fq '"plans":[]'
+
+          # Verify the actual storefront and the browser-return pages are
+          # served by the same Worker, not merely that the JSON API responds.
+          home="$(curl -fsS http://127.0.0.1:8787/)"
+          echo "$home" | grep -Fq 'Vkus'
+          success="$(curl -fsS http://127.0.0.1:8787/robokassa/success)"
+          echo "$success" | grep -Fq 'Проверяем оплату'
+          fail="$(curl -fsS http://127.0.0.1:8787/robokassa/fail)"
+          echo "$fail" | grep -Fq 'Оплата не завершена'
+          status_js="$(curl -fsS http://127.0.0.1:8787/status.js)"
+          echo "$status_js" | grep -Fq 'checkOrder'
+          echo "Storefront, success/fail pages, and status polling asset served successfully."
       - run: npx wrangler --version

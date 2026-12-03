@@ -1,8 +1,8 @@
 import unittest
 
 from vkus.connectors import (
-    ConnectorRegistry, SearchRequest, UnconfiguredConnector,
-    VKCommunityConnector,
+    AvitoPublicSearchConnector, ConnectorRegistry, OdnoklassnikiPublicSearchConnector,
+    ProfiRuConnector, SearchRequest, UnconfiguredConnector, VKCommunityConnector,
 )
 
 
@@ -65,6 +65,30 @@ class ConnectorRegistryTests(unittest.TestCase):
         connector = VKCommunityConnector(FakeBrowser())
         with self.assertRaisesRegex(ValueError, "выберите тематическое сообщество"):
             connector.search(SearchRequest(query="ремонт"))
+
+
+    def test_avito_public_search_url_uses_query_city_and_region(self):
+        class Browser:
+            pass
+        connector = AvitoPublicSearchConnector(Browser())
+        url = connector.build_search_url(SearchRequest(
+            query="ищу мастера", city="Оренбург", region="Оренбургская область"
+        ))
+        self.assertIn("avito.ru/all?q=", url)
+        self.assertIn("%D0%9E%D1%80%D0%B5%D0%BD%D0%B1%D1%83%D1%80%D0%B3", url)
+
+    def test_ok_public_search_url_is_platform_scoped(self):
+        class Browser:
+            pass
+        connector = OdnoklassnikiPublicSearchConnector(Browser())
+        url = connector.build_search_url(SearchRequest(query="ищу мастера", city="Орск"))
+        self.assertTrue(url.startswith("https://ok.ru/search?st.query="))
+        self.assertIn("%D0%9E%D1%80%D1%81%D0%BA", url)
+
+    def test_profi_is_not_marked_ready_without_verified_search_route(self):
+        status = ProfiRuConnector().status()
+        self.assertFalse(status.ready)
+        self.assertEqual(status.state, "not_configured")
 
     def test_unconfigured_platform_cannot_claim_search_success(self):
         connector = UnconfiguredConnector("Avito")

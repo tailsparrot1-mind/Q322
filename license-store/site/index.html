@@ -137,6 +137,8 @@ document.getElementById('checkout').addEventListener('submit',async event=>{
   const response=await fetch('/api/orders',{method:'POST',headers:{'content-type':'application/json','accept':'application/json'},body:JSON.stringify({plan_id:selectedPlan.id,email:document.getElementById('email').value.trim()})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Не удалось создать заказ');
+  if(typeof data.status_token!=='string'||typeof data.order_id!=='string')throw new Error('Сервер не вернул данные для проверки заказа');
+  sessionStorage.setItem('vkus_order_status',JSON.stringify({order_id:data.order_id,status_token:data.status_token}));
   notice.textContent='Заказ создан. Открываем защищённую страницу оплаты…';
   window.location.assign(data.payment_url);
  }catch(error){notice.textContent='Ошибка: '+(error.message||'попробуйте позже');pay.disabled=false;}

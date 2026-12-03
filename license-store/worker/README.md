@@ -6,7 +6,7 @@ This directory is an isolated server-side foundation for the Vkus license store.
 
 - D1 schema for plans, orders, payment events, licenses, activations.
 - Worker endpoints: health, plans, order creation, token-protected order status, Robokassa ResultURL, activation.
-- SHA-256 signature implementation only. The Robokassa merchant account must be configured for SHA-256 before using this handler.
+- Signature calculation supports SHA-256, SHA-384 and SHA-512. The selected algorithm must exactly match the Robokassa merchant technical settings; the default configuration is SHA-256.
 - License key is generated only after a verified ResultURL callback.
 - Callback processing uses a unique event key and order state to prevent duplicate issuance.
 - Checkout returns a one-time opaque status token; only its SHA-256 hash is stored in D1. `GET /api/orders/{order_id}` requires `Authorization: Bearer <status_token>` and returns status/delivery state only — never email or license key.

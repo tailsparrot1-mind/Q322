@@ -841,8 +841,6 @@ class BrowserManager:
         month_names = {'январь':1,'февраль':2,'март':3,'апрель':4,'май':5,'июнь':6,'июль':7,'август':8,'сентябрь':9,'октябрь':10,'ноябрь':11,'декабрь':12}
         selected_year = int(year) if year.isdigit() else None
         selected_month = month_names.get(month.lower())
-        cutoff = time.time() * 1000.0 - (183 * 24 * 60 * 60 * 1000)
-
         def date_ok(ts):
             if not ts:
                 return selected_year is None and selected_month is None
@@ -851,8 +849,7 @@ class BrowserManager:
             except Exception:
                 return False
             return ((selected_year is None or dt.year == selected_year)
-                    and (selected_month is None or dt.month == selected_month)
-                    and float(ts) >= cutoff)
+                    and (selected_month is None or dt.month == selected_month))
 
         self.navigate(community_url, timeout=15)
         driver = self.get()
@@ -990,9 +987,6 @@ class BrowserManager:
         month_names = {'январь':1,'февраль':2,'март':3,'апрель':4,'май':5,'июнь':6,'июль':7,'август':8,'сентябрь':9,'октябрь':10,'ноябрь':11,'декабрь':12}
         selected_year = int(year) if year.isdigit() else None
         selected_month = month_names.get(month.lower())
-        now_ts = time.time() * 1000.0
-        six_month_cutoff = now_ts - (183 * 24 * 60 * 60 * 1000)
-
         def date_ok(ts):
             if not ts:
                 return selected_year is None and selected_month is None
@@ -1004,7 +998,7 @@ class BrowserManager:
                 return False
             if selected_month is not None and dt.month != selected_month:
                 return False
-            return ts >= six_month_cutoff
+            return True
 
         # First collect real wall URLs from the selected community page.
         self.navigate(community_url, timeout=15)

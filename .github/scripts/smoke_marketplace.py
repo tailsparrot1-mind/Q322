@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+import time
 import tkinter as tk
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,20 @@ app._unlock()
 app._show_marketplace()
 app.root.update_idletasks()
 app.root.update()
+
+# Verify that the asynchronous cloud-listing request returns control to Tk and
+# that its visible loading state reaches a completed result.
+market_status = app.marketplace_page._marketplace_load_status
+market_progress = app.marketplace_page._marketplace_load_progress
+assert market_status.winfo_exists() and market_progress.winfo_exists()
+deadline = time.monotonic() + 4
+while time.monotonic() < deadline:
+    app.root.update()
+    if market_status.cget("text").startswith("Найдено объявлений:"):
+        break
+    time.sleep(0.01)
+assert market_status.cget("text").startswith("Найдено объявлений:"), \\
+    "Marketplace background load did not complete or update its status"
 
 out = Path("artifacts")
 out.mkdir(exist_ok=True)

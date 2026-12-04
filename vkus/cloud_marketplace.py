@@ -326,6 +326,7 @@ class SupabaseMarketplaceClient:
     def create_listing(self, payload: dict) -> dict:
         self._require_auth()
         data = self._normalize_listing(payload)
+        data["owner_id"] = self.session.user["id"]
         result = self._request("POST", "/rest/v1/marketplace_listings",
                                data, authenticated=True)
         return (result or [{}])[0]

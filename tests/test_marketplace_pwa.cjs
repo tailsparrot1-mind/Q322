@@ -75,6 +75,7 @@ test("create listing sends user JWT and validated listing fields", async () => {
     const payload = JSON.parse(options.body);
     assert.equal(payload.kind, "Ищу");
     assert.equal(payload.city, "Орск");
+    assert.equal(payload.owner_id, "user-1");
     return response(201, [{ id: "listing-1", ...payload }]);
   }});
   const result = await app.invoke("marketplace_create_listing", { payload: {
@@ -83,6 +84,26 @@ test("create listing sends user JWT and validated listing fields", async () => {
   }});
   assert.equal(result.ok, true);
   assert.equal(result.listing.id, "listing-1");
+});
+
+
+test("response insert includes the authenticated sender ID", async () => {
+  const storedSession = {
+    access_token: "access-1", refresh_token: "refresh-1",
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: "sender-9", user_metadata: {} }
+  };
+  const app = boot({ storedSession, fetchImpl: async (url, options) => {
+    assert.match(String(url), /marketplace_responses/);
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.sender_id, "sender-9");
+    assert.equal(payload.listing_id, "listing-5");
+    return response(201, null);
+  }});
+  const result = await app.invoke("marketplace_respond", {
+    listing_id: "listing-5", message: "Готов обсудить"
+  });
+  assert.equal(result.ok, true);
 });
 
 test("expired revoked session is cleared and guest bootstrap still works", async () => {

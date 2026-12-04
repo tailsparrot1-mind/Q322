@@ -114,6 +114,8 @@ class VkusApp:
         self.settings = load_settings()
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
+        self.platform_profile_manager = None
+        self.platform_profile_status = {}
         self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
         self.status = {c.key: None for c in self.checks}
@@ -470,6 +472,7 @@ class VkusApp:
         self.exchange_entry.bind('<FocusOut>', self._exchange_entry_focus_out)
         self.exchange_canvas.bind('<Configure>', self._exchange_redraw)
         self.exchange_canvas.bind('<Button-1>', self._exchange_click)
+        self.exchange_canvas.bind('<Double-Button-1>', self._exchange_connect_profile)
         self._exchange_redraw()
 
     def _exchange_entry_focus_in(self, _event=None):
@@ -544,6 +547,56 @@ class VkusApp:
         if 1425 <= x <= 1545 and 850 <= y <= 885:
             messagebox.showinfo('Опции анализа',
                 'Здесь будут настраиваться параметры анализа целевой аудитории: определение намерения, подбор ниши, оценка спроса и уведомления о новых находках. Настройки подключаются вместе с поисковыми модулями.', parent=self.exchange_window); return
+
+    def _exchange_connect_profile(self, event):
+        """Double-click a source tile to open its own persistent Firefox profile."""
+        try:
+            scale, ox, oy, _rw, _rh = self.exchange_geometry
+            x, y = (event.x - ox) / scale + 8, (event.y - oy) / scale + 8
+        except Exception:
+            return
+        if not (610 <= y <= 691 and 301 <= x <= 1179):
+            return
+        index = int((x - 301) // 147)
+        names = ("VK", "Telegram", "Avito", "YouDo", "Профи.ру", "Форумы")
+        if 0 <= index < len(names) and names[index] in ("Avito", "Профи.ру"):
+            self._open_platform_profile(names[index])
+
+    def _open_platform_profile(self, platform):
+        """Open a separate, persistent browser profile without touching VK cookies."""
+        if platform not in ("Avito", "Профи.ру", "Одноклассники"):
+            return
+        if not hasattr(self, "platform_profile_status"):
+            self.platform_profile_status = {}
+        self.platform_profile_status[platform] = "Открываю профиль…"
+        self._exchange_redraw()
+
+        def worker():
+            try:
+                if self.platform_profile_manager is None:
+                    from .platform_profiles import PlatformProfileManager
+                    self.platform_profile_manager = PlatformProfileManager(self.logger)
+                result = self.platform_profile_manager.open_profile(platform)
+                message = result.get("message", "Отдельный профиль открыт.")
+                error = ""
+            except Exception as exc:
+                message = str(exc)
+                error = message
+
+            def finish():
+                self.platform_profile_status[platform] = (
+                    "Браузер открыт · вход вручную" if not error else "Ошибка запуска"
+                )
+                self._exchange_redraw()
+                if error:
+                    messagebox.showerror("Vkus — " + platform, message, parent=self.root)
+                else:
+                    messagebox.showinfo("Vkus — " + platform,
+                        message + "\\n\\nПрофиль отдельный: cookies VK и других площадок не используются.",
+                        parent=self.root)
+            self.root.after(0, finish)
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _exchange_show_more_sources(self):
         """Show five bundled additional-source tiles without implying live integrations."""
@@ -1810,6 +1863,8 @@ class VkusApp:
                 self.lock.dispose()
         except Exception:
             pass
+        if self.platform_profile_manager is not None:
+            self.platform_profile_manager.stop_all()
         self.browser.stop()
         try:
             web = getattr(self, 'license_store_webview', None)

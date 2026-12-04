@@ -115,7 +115,10 @@ class VkusApp:
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
         self.platform_profile_manager = None
-        self.platform_profile_status = {\n            'Avito': 'Двойной клик — профиль',\n            'Профи.ру': 'Двойной клик — профиль',\n        }\n        self.checks = build_checks(self.browser, self.settings, self.logger)
+        self.platform_profile_status = {
+            'Avito': 'Двойной клик — профиль',
+            'Профи.ру': 'Двойной клик — профиль',
+        }\n        self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
         self.status = {c.key: None for c in self.checks}
         self.rows = {}

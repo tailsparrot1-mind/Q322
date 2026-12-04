@@ -164,7 +164,8 @@
         finally { saveSession(null); }
         return { ok: true };
       case "marketplace_create_listing": {
-        const rows = await request("/rest/v1/marketplace_listings", { method: "POST", body: jsonBody(normalizeListing(data.payload)), headers: { Prefer: "return=representation" } }, true);
+        const payload = { ...normalizeListing(data.payload), owner_id: user().id };
+        const rows = await request("/rest/v1/marketplace_listings", { method: "POST", body: jsonBody(payload), headers: { Prefer: "return=representation" } }, true);
         return { ok: true, listing: publicRows(rows)[0] };
       }
       case "marketplace_update_listing": {
@@ -178,7 +179,7 @@
       case "marketplace_respond": {
         const message = String(data.message || "").trim();
         if (!message || message.length > 2000) throw new Error("Сообщение должно содержать от 1 до 2000 символов.");
-        await request("/rest/v1/marketplace_responses", { method: "POST", body: jsonBody({ listing_id: String(data.listing_id), message }), headers: { Prefer: "return=minimal" } }, true);
+        await request("/rest/v1/marketplace_responses", { method: "POST", body: jsonBody({ listing_id: String(data.listing_id), sender_id: user().id, message }), headers: { Prefer: "return=minimal" } }, true);
         return { ok: true };
       }
       case "marketplace_get_profile": {

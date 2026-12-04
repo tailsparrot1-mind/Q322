@@ -10,6 +10,7 @@ import re
 import subprocess
 import time
 import socket
+import threading
 from pathlib import Path
 from urllib.parse import quote_plus
 
@@ -76,6 +77,7 @@ class PlatformProfile:
         self.driver = None
         self.service = None
         self.process = None
+        self.lock = threading.RLock()
 
     @staticmethod
     def _port_open(port: int) -> bool:
@@ -104,43 +106,45 @@ class PlatformProfile:
         raise RuntimeError(f"Firefox не открыл Marionette-порт {self.port} для {self.name}.")
 
     def start(self):
-        if self.driver is not None:
+        with self.lock:
+            if self.driver is not None:
+                try:
+                    _ = self.driver.current_url
+                    return self.driver
+                except WebDriverException:
+                    self.driver = None
+            if not self._port_open(self.port):
+                self._start_firefox()
+            service = Service()
+            service.service_args = ["--connect-existing", "--marionette-port", str(self.port)]
+            self.service = service
+            self.driver = webdriver.Firefox(service=service)
+            self.driver.set_page_load_timeout(35)
+            self.driver.set_script_timeout(25)
             try:
-                _ = self.driver.current_url
-                return self.driver
-            except WebDriverException:
-                self.driver = None
-        if not self._port_open(self.port):
-            self._start_firefox()
-        service = Service()
-        service.service_args = ["--connect-existing", "--marionette-port", str(self.port)]
-        self.service = service
-        self.driver = webdriver.Firefox(service=service)
-        self.driver.set_page_load_timeout(35)
-        self.driver.set_script_timeout(25)
-        try:
-            self.driver.set_window_size(1280, 900)
-        except WebDriverException:
-            pass
-        return self.driver
-
-    def navigate(self, url: str, timeout: int = 30) -> str:
-        driver = self.start()
-        driver.set_page_load_timeout(max(5, min(int(timeout), 45)))
-        try:
-            driver.get(url)
-        except TimeoutException:
-            try:
-                driver.execute_script("window.stop();")
+                self.driver.set_window_size(1280, 900)
             except WebDriverException:
                 pass
-        try:
-            WebDriverWait(driver, min(timeout, 20), poll_frequency=0.25).until(
-                lambda current: current.find_elements(By.TAG_NAME, "body")
-            )
-        except Exception:
-            pass
-        return driver.current_url
+            return self.driver
+
+    def navigate(self, url: str, timeout: int = 30) -> str:
+        with self.lock:
+            driver = self.start()
+            driver.set_page_load_timeout(max(5, min(int(timeout), 45)))
+            try:
+                driver.get(url)
+            except TimeoutException:
+                try:
+                    driver.execute_script("window.stop();")
+                except WebDriverException:
+                    pass
+            try:
+                WebDriverWait(driver, min(timeout, 20), poll_frequency=0.25).until(
+                    lambda current: current.find_elements(By.TAG_NAME, "body")
+                )
+            except Exception:
+                pass
+            return driver.current_url
 
     def open_home(self) -> dict:
         url = self.navigate(self.config["url"])
@@ -153,52 +157,60 @@ class PlatformProfile:
         }
 
     def search_avito(self, query: str, city: str = "", limit: int = 50) -> dict:
-        if self.name != "Avito":
-            raise ValueError("Встроенный поиск на этом этапе реализуется отдельно для каждой площадки.")
-        query = str(query or "").strip()
-        if not query:
-            raise ValueError("Введите поисковый запрос.")
-        url = avito_search_url(query, city)
-        current = self.navigate(url, timeout=40)
-        driver = self.start()
-        try:
-            WebDriverWait(driver, 18, poll_frequency=0.4).until(
-                lambda current_driver: current_driver.find_elements(By.CSS_SELECTOR, '[data-marker="item"]')
-                or current_driver.find_elements(By.CSS_SELECTOR, '[data-marker="catalog-serp"]')
-            )
-        except TimeoutException:
-            pass
-        cards = driver.find_elements(By.CSS_SELECTOR, '[data-marker="item"]')
-        results = []
-        seen = set()
-        for card in cards[:max(1, min(int(limit), 100))]:
+        with self.lock:
+            if self.name != "Avito":
+                raise ValueError("Встроенный поиск на этом этапе реализуется отдельно для каждой площадки.")
+            query = str(query or "").strip()
+            if not query:
+                raise ValueError("Введите поисковый запрос.")
+            url = avito_search_url(query, city)
+            current = self.navigate(url, timeout=40)
+            driver = self.start()
             try:
-                anchors = card.find_elements(By.CSS_SELECTOR, 'a[data-marker="item-title"], a[href*="_"]')
-                anchor = next((item for item in anchors if item.text.strip()), None)
-                if anchor is None:
-                    continue
-                href = anchor.get_attribute("href") or ""
-                title = anchor.text.strip()
-                if not href or not title or href in seen:
-                    continue
-                seen.add(href)
+                WebDriverWait(driver, 18, poll_frequency=0.4).until(
+                    lambda current_driver: current_driver.find_elements(By.CSS_SELECTOR, '[data-marker="item"]')
+                    or current_driver.find_elements(By.CSS_SELECTOR, '[data-marker="catalog-serp"]')
+                )
+            except TimeoutException:
+                pass
+            cards = driver.find_elements(By.CSS_SELECTOR, '[data-marker="item"]')
+            results = []
+            seen = set()
+            for card in cards[:max(1, min(int(limit), 100))]:
                 try:
-                    preview = card.text.strip()
+                    anchors = card.find_elements(By.CSS_SELECTOR, 'a[data-marker="item-title"], a[href*="_"]')
+                    anchor = next((item for item in anchors if item.text.strip()), None)
+                    if anchor is None:
+                        continue
+                    href = anchor.get_attribute("href") or ""
+                    title = anchor.text.strip()
+                    if not href or not title or href in seen:
+                        continue
+                    seen.add(href)
+                    try:
+                        preview = card.text.strip()
+                    except WebDriverException:
+                        preview = title
+                    results.append({
+                        "source": "Avito",
+                        "title": title,
+                        "url": href,
+                        "preview": preview[:1200],
+                        "city": city,
+                        "intent_signal": classify_demand_signal(title + "\n" + preview),
+                    })
                 except WebDriverException:
-                    preview = title
-                results.append({
-                    "source": "Avito", "title": title, "url": href,
-                    "preview": preview[:1200], "city": city,\n                    "intent_signal": classify_demand_signal(title + "\\n" + preview),
-                })
-            except WebDriverException:
-                continue
-        return {
-            "platform": "Avito", "query": query, "city": city,
-            "search_url": current, "results": results,
-            "count": len(results),
-            "message": "Карточки прочитаны из текущей выдачи Avito." if results else
-                       "Карточки объявлений не обнаружены. Возможны пустая выдача, блокировка или изменение разметки сайта.",
-        }
+                    continue
+            return {
+                "platform": "Avito",
+                "query": query,
+                "city": city,
+                "search_url": current,
+                "results": results,
+                "count": len(results),
+                "message": "Карточки прочитаны из текущей выдачи Avito." if results else
+                           "Карточки объявлений не обнаружены. Возможны пустая выдача, блокировка или изменение разметки сайта.",
+            }
 
     def stop(self):
         if self.driver is not None:

@@ -6,7 +6,6 @@ if sys.platform.startswith('linux'):
     os.environ.setdefault('WEBKIT_DISABLE_DMABUF_RENDERER', '1')
 
 import json
-import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
@@ -627,7 +626,7 @@ class VkusApp:
             return
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
-    def _show_public_platform_search(self, request, platforms):
+    def _show_profile_connection_required(self, request, platforms):
         """Refuse anonymous scraping: platform searches require a connected profile."""
         names = ', '.join(platforms)
         messagebox.showinfo(
@@ -686,11 +685,6 @@ class VkusApp:
                 'Для выбранных источников пока нет рабочего сценария поиска.\n\n'
                 f'Ожидают подключения: {unavailable}.', parent=self.exchange_window)
             return
-        if profile_sources:
-            messagebox.showwarning('Vkus — частичный запуск',
-                'Поиск запускается только через подключённый профиль VK. '
-                'Остальные площадки требуют отдельного подключения профилей.',
-                parent=self.exchange_window)
         if unavailable_sources:
             messagebox.showwarning('Vkus — частичный запуск',
                 'Сейчас будет выполнен поиск только через VK. '

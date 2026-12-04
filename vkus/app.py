@@ -115,8 +115,7 @@ class VkusApp:
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
         self.platform_profile_manager = None
-        self.platform_profile_status = {}
-        self.checks = build_checks(self.browser, self.settings, self.logger)
+        self.platform_profile_status = {\n            'Avito': 'Двойной клик — профиль',\n            'Профи.ру': 'Двойной клик — профиль',\n        }\n        self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
         self.status = {c.key: None for c in self.checks}
         self.rows = {}
@@ -759,11 +758,14 @@ class VkusApp:
             except Exception:
                 tk.Label(card,text='✦',bg='#101f43',fg=accent,font=('DejaVu Sans',24,'bold')).pack(pady=(8,1))
             tk.Label(card,text=title,bg='#101f43',fg='#f1f4ff',font=('DejaVu Sans',10,'bold')).pack()
-            tk.Label(card,text=status,bg='#101f43',fg=accent,font=('DejaVu Sans',8,'bold')).pack(pady=(2,0))
             if asset == 'odnoklassniki':
-                for widget in (card, *card.winfo_children()):
-                    widget.bind('<Double-Button-1>',
-                                lambda _event: self._open_platform_profile('Одноклассники'))
+                tk.Button(card, text='ПОДКЛЮЧИТЬ ПРОФИЛЬ',
+                          command=lambda: self._open_platform_profile('Одноклассники'),
+                          bg='#7b431c', fg='white', activebackground='#a95e27',
+                          relief='flat', bd=0, padx=7, pady=4,
+                          font=('DejaVu Sans',7,'bold')).pack(pady=(3,0))
+            else:
+                tk.Label(card,text=status,bg='#101f43',fg=accent,font=('DejaVu Sans',8,'bold')).pack(pady=(2,0))
         grid.grid_columnconfigure((0,1,2),weight=1)
         tk.Label(shell, text='Источники показаны в каталоге; реальные коннекторы ещё не подключены.',
                  bg='#091735',fg='#8197c5',font=('DejaVu Sans',8)).pack(anchor='w',padx=22,pady=(9,3))

@@ -1,0 +1,70 @@
+/* Restore the supplied Vkus Marketplace role-gate artwork without rebuilding its visual cards. */
+.gate-backdrop{
+  padding:clamp(8px,2vw,24px);
+  background:rgba(2,7,24,.38);
+  backdrop-filter:none;
+}
+.gate-card{
+  width:min(100%,980px);
+  max-height:calc(100vh - 32px);
+  padding:0;
+  overflow:visible;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.role-gate-stage{
+  position:relative;
+  width:100%;
+  margin:0 auto;
+  line-height:0;
+}
+.role-gate-art{
+  display:block;
+  width:100%;
+  height:auto;
+  max-height:calc(100vh - 32px);
+  object-fit:contain;
+  user-select:none;
+  -webkit-user-drag:none;
+}
+.role-hotspot{
+  position:absolute;
+  z-index:2;
+  display:block;
+  padding:0;
+  border:0;
+  border-radius:999px;
+  background:transparent;
+  cursor:pointer;
+  color:transparent;
+  -webkit-tap-highlight-color:transparent;
+}
+.role-hotspot--applicant{
+  left:16.8%;
+  top:66.1%;
+  width:30.8%;
+  height:11.4%;
+}
+.role-hotspot--advertiser{
+  left:52.6%;
+  top:66.1%;
+  width:30.8%;
+  height:11.4%;
+}
+.role-hotspot:hover{
+  background:rgba(255,255,255,.045);
+  box-shadow:0 0 22px rgba(104,92,255,.18);
+}
+.role-hotspot:focus-visible{
+  outline:2px solid rgba(255,255,255,.95);
+  outline-offset:3px;
+  background:rgba(255,255,255,.08);
+}
+.role-gate-guest{display:none!important}
+@media(max-width:620px){
+  .gate-backdrop{padding:6px}
+  .gate-card{width:100%}
+  .role-hotspot{height:12.5%}
+}

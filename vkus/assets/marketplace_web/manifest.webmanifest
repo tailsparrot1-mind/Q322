@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "Vkus Marketplace",
+  "short_name": "Vkus",
+  "description": "Площадка для поиска товаров, услуг, работы и исполнителей",
+  "lang": "ru",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050817",
+  "theme_color": "#050817",
+  "icons": [
+    {
+      "src": "icons/vkus.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

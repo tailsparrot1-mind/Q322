@@ -634,6 +634,10 @@ class VkusApp:
                 tk.Label(card,text='✦',bg='#101f43',fg=accent,font=('DejaVu Sans',24,'bold')).pack(pady=(8,1))
             tk.Label(card,text=title,bg='#101f43',fg='#f1f4ff',font=('DejaVu Sans',10,'bold')).pack()
             tk.Label(card,text=status,bg='#101f43',fg=accent,font=('DejaVu Sans',8,'bold')).pack(pady=(2,0))
+            if asset == 'odnoklassniki':
+                for widget in (card, *card.winfo_children()):
+                    widget.bind('<Double-Button-1>',
+                                lambda _event: self._open_platform_profile('Одноклассники'))
         grid.grid_columnconfigure((0,1,2),weight=1)
         tk.Label(shell, text='Источники показаны в каталоге; реальные коннекторы ещё не подключены.',
                  bg='#091735',fg='#8197c5',font=('DejaVu Sans',8)).pack(anchor='w',padx=22,pady=(9,3))

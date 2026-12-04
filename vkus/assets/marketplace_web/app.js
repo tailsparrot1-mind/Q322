@@ -19,7 +19,7 @@ grid.innerHTML=state.listings.map((item,i)=>`<article class="listing-card" data-
 grid.querySelectorAll(".listing-card").forEach(card=>{const open=()=>openDetail(card.dataset.id);card.addEventListener("click",open);card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();open()}})})}
 function updateAccount(){const logged=state.authenticated;$("accountState").textContent=logged?(state.email||"Вход выполнен"):"Гостевой просмотр";$("avatar").textContent=logged?(state.email||"V").slice(0,1).toUpperCase():"V";$("signOut").classList.toggle("hidden",!logged);$("inboxOpen").classList.toggle("hidden",!logged);$("profileOpen").classList.toggle("hidden",!logged)}
 function setCategory(value){state.category=value;document.querySelectorAll(".category-chip").forEach(b=>b.classList.toggle("active",b.dataset.category===value));$("kind").value=$("kind").value;applyFilters()}
-async function rpc(name,data={}){return await window.tkwry.invoke(name,data)}
+async function rpc(name,data={}){return await window.marketplaceInvoke(name,data)}
 async function bootstrap(){
   try{
     setConnectionState("Подключение к Marketplace","pending");

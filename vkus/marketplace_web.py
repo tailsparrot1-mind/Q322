@@ -46,7 +46,7 @@ def open_marketplace_webview(parent):
     def public_row(row):
         allowed = (
             "id", "owner_id", "kind", "category", "title", "description",
-            "city", "price", "currency", "contact", "status", "created_at",
+            "region", "district", "city", "price", "currency", "contact", "status", "created_at",
             "updated_at",
         )
         return {key: row.get(key) for key in allowed if key in row}
@@ -80,7 +80,7 @@ def open_marketplace_webview(parent):
 
     @web.rpc("marketplace_search")
     def marketplace_search(*, search="", kind="Все типы",
-                           category="Все категории", city=""):
+                           category="Все категории", city="", region=""):
         try:
             rows = client.list_listings(
                 search=str(search or "")[:160],
@@ -90,6 +90,7 @@ def open_marketplace_webview(parent):
                     "Подряд и задачи", "Аренда", "Покупка", "Продажа", "Другое",
                 ) else "Все категории",
                 city=str(city or "")[:80],
+                region=str(region or "")[:80],
                 limit=100, offset=0,
             )
             return {"listings": [public_row(row) for row in rows], "error": ""}

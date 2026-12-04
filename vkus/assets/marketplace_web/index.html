@@ -2,8 +2,14 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#050817">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/vkus.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/vkus.svg">
   <title>Vkus — Marketplace</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -53,6 +59,7 @@
       <div class="filter-grid">
         <label class="field field-search"><span>Ключевые слова</span><input id="filterSearch" placeholder="Название или описание"></label>
         <label class="field"><span>Тип объявления</span><select id="kind"><option>Все типы</option><option>Ищу</option><option>Предлагаю</option></select></label>
+        <label class="field"><span>Регион</span><input id="region" placeholder="Любой регион"></label>
         <label class="field"><span>Город</span><input id="city" placeholder="Любой город"></label>
         <button class="button button-blue" id="applyFilters">Показать объявления <span>→</span></button>
       </div>
@@ -113,8 +120,11 @@
       </div>
       <label class="field"><span>Заголовок</span><input id="listingTitle" maxlength="120" placeholder="Например: Ремонт квартир под ключ"></label>
       <label class="field"><span>Описание</span><textarea id="listingDescription" maxlength="5000" rows="4" placeholder="Опишите предложение или задачу подробнее"></textarea></label>
-      <div class="form-three">
+      <div class="form-two">
+        <label class="field"><span>Регион</span><input id="listingRegion" maxlength="80" placeholder="Оренбургская область"></label>
         <label class="field"><span>Город</span><input id="listingCity" maxlength="80" placeholder="Оренбург"></label>
+      </div>
+      <div class="form-two">
         <label class="field"><span>Цена / бюджет</span><input id="listingPrice" inputmode="decimal" placeholder="От 2 500"></label>
         <label class="field"><span>Валюта</span><select id="listingCurrency"><option>RUB</option><option>EUR</option><option>USD</option></select></label>
       </div>
@@ -152,6 +162,8 @@
   </div>
 
   <div class="toast" id="toast" role="status"></div>
+  <script src="api.js"></script>
   <script src="app.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>

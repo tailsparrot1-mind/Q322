@@ -12,12 +12,9 @@ from tkinter import ttk, messagebox
 from datetime import datetime
 from pathlib import Path
 import threading
-import webbrowser
 
 from vkus.browser import BrowserManager
-from vkus.connectors import (AvitoPublicSearchConnector, ConnectorRegistry,
-                             OdnoklassnikiPublicSearchConnector,
-                             ProfiRuConnector, VKCommunityConnector)
+from vkus.connectors import ConnectorRegistry, ProfiRuConnector, VKCommunityConnector
 from vkus.checks import build_checks
 from vkus.check_runner import CheckRunner, CheckResult
 from vkus.storage import load_settings, save_settings, setup_logging
@@ -121,8 +118,6 @@ class VkusApp:
         self.browser = BrowserManager(self.logger)
         self.connectors = ConnectorRegistry({
             'VK': VKCommunityConnector(self.browser),
-            'Avito': AvitoPublicSearchConnector(self.browser),
-            'Одноклассники': OdnoklassnikiPublicSearchConnector(self.browser),
             'Профи.ру': ProfiRuConnector(),
         })
         self.exchange_connector_status_cache = {}
@@ -633,48 +628,15 @@ class VkusApp:
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
     def _show_public_platform_search(self, request, platforms):
-        """Run public Avito/OK searches without claiming unsupported sources."""
-        self._show_search()
-        self.search_query_var.set(request['query'])
-        self.city_var.set(request['city'])
-        self.results_count.config(text='Поиск по публичным страницам…')
-        self._render_results([], status='ПОИСК НА ПУБЛИЧНЫХ СТРАНИЦАХ')
-        if hasattr(self, 'search_progress'):
-            self.search_progress.start(12)
-
-        def finish(hits, errors):
-            if hasattr(self, 'search_progress'):
-                self.search_progress.stop()
-            rows = [
-                (hit.text, '', 'публичная выдача', hit.source_url, '', 'public_listing',
-                 '', '', hit.city or request['city'], hit.source_url, hit.platform)
-                for hit in hits
-            ]
-            self._render_results(rows, error='\n'.join(errors) if errors and not rows else None,
-                                 status='ПУБЛИЧНЫХ РЕЗУЛЬТАТОВ НЕ НАЙДЕНО' if not rows and not errors else None)
-            self.results_count.config(
-                text=f'Найдено: {len(rows)}' +
-                     (f' · Ошибки: {len(errors)}' if errors else '')
-            )
-            if errors and rows:
-                messagebox.showwarning('Vkus — частичный результат', '\n'.join(errors),
-                                       parent=self.root)
-
-        def worker():
-            from vkus.connectors import SearchRequest
-            hits, errors = [], []
-            search_request = SearchRequest(
-                query=request['query'], city=request['city'],
-                region='', period=request['period']
-            )
-            for platform in platforms:
-                try:
-                    hits.extend(self.connectors.get(platform).search(search_request, limit=30))
-                except Exception as exc:
-                    errors.append(f'{platform}: {exc}')
-            self.root.after(0, lambda: finish(hits, errors))
-
-        threading.Thread(target=worker, daemon=True).start()
+        """Refuse anonymous scraping: platform searches require a connected profile."""
+        names = ', '.join(platforms)
+        messagebox.showinfo(
+            'Vkus — подключение профиля',
+            f'Поиск через {names} пока не запускается: профиль этой площадки ещё не подключён.\\n\\n'
+            'Сначала необходимо добавить авторизацию отдельного аккаунта и проверить его сессию. '
+            'Публичный глобальный поиск вместо профиля не используется.',
+            parent=self.exchange_window
+        )
 
     def _exchange_find(self, all_sources=False):
         """Route the audience brief into the real VK connector when selected.
@@ -713,22 +675,21 @@ class VkusApp:
         self.exchange_search_request = request
         self.exchange_search_scope = scope
 
-        public_sources = [name for name in sources if name in ('Avito', 'Одноклассники')]
-        if 'VK' not in sources and public_sources:
-            self._show_public_platform_search(request, public_sources)
+        profile_sources = [name for name in sources if name != 'VK']
+        if 'VK' not in sources and profile_sources:
+            self._show_public_platform_search(request, profile_sources)
             return
-        unavailable_sources = [name for name in sources
-                               if name not in ('VK', 'Avito', 'Одноклассники')]
+        unavailable_sources = profile_sources
         if 'VK' not in sources:
             unavailable = ', '.join(unavailable_sources or sources)
             messagebox.showinfo('Vkus — источники поиска',
                 'Для выбранных источников пока нет рабочего сценария поиска.\n\n'
                 f'Ожидают подключения: {unavailable}.', parent=self.exchange_window)
             return
-        if public_sources:
+        if profile_sources:
             messagebox.showwarning('Vkus — частичный запуск',
-                'VK и публичные страницы Avito/Одноклассников проверяются раздельно. '
-                'Сейчас запускается сценарий VK; для других площадок выберите их отдельно.',
+                'Поиск запускается только через подключённый профиль VK. '
+                'Остальные площадки требуют отдельного подключения профилей.',
                 parent=self.exchange_window)
         if unavailable_sources:
             messagebox.showwarning('Vkus — частичный запуск',

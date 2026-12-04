@@ -79,7 +79,7 @@
   }
   function profileState(rows) { return rows && rows[0] ? rows[0] : {}; }
   const categories = ["Товары", "Услуги", "Работа", "Подряд и задачи", "Аренда", "Покупка", "Продажа", "Другое"];
-  const publicSelect = "id,owner_id,kind,category,title,description,city,price,currency,contact,status,created_at,updated_at";
+  const publicSelect = "id,owner_id,kind,category,title,description,region,district,city,price,currency,contact,status,created_at,updated_at";
   async function searchListings(args = {}) {
     const params = new URLSearchParams({
       select: publicSelect, status: "eq.Активно", order: "created_at.desc", limit: "100", offset: "0"
@@ -88,6 +88,8 @@
     const category = categories.includes(args.category) ? args.category : "Все категории";
     if (kind !== "Все типы") params.set("kind", "eq." + kind);
     if (category !== "Все категории") params.set("category", "eq." + category);
+    const region = String(args.region || "").trim().slice(0, 80);
+    if (region) params.set("region", "ilike.*" + region.replace(/[,*()]/g, "") + "*");
     const city = String(args.city || "").trim().slice(0, 80);
     if (city) params.set("city", "ilike.*" + city.replace(/[,*()]/g, ""));
     const search = String(args.search || "").trim().slice(0, 160).replace(/[%_*(),]/g, " ");
@@ -123,9 +125,10 @@
       price = Number(String(price).replace(",", "."));
       if (!Number.isFinite(price) || price < 0) throw new Error("Цена или бюджет должны быть неотрицательным числом.");
     } else price = null;
+    const region = String(payload.region || "").trim().slice(0, 80);
     const currency = payload.currency || "RUB";
     if (!["RUB", "EUR", "USD"].includes(currency)) throw new Error("Выберите поддерживаемую валюту.");
-    return { kind: payload.kind, category: payload.category, title, description, city, price, currency, contact: String(payload.contact || "").trim() };
+    return { kind: payload.kind, category: payload.category, title, description, region, city, price, currency, contact: String(payload.contact || "").trim() };
   }
   async function invokeDirect(name, data = {}) {
     switch (name) {

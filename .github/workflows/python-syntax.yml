@@ -40,6 +40,8 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install Pillow selenium keyring tkwry==0.1.9
+      - name: Test isolated platform profiles and Avito search routing
+        run: PYTHONPATH=. .venv/bin/python tests/test_platform_profiles.py
       - name: Launch Vkus and test embedded Marketplace WebView
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" .venv/bin/python .github/scripts/smoke_marketplace.py
       - uses: actions/upload-artifact@v4

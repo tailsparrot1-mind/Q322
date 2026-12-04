@@ -1,8 +1,7 @@
 import unittest
 
 from vkus.connectors import (
-    AvitoPublicSearchConnector, ConnectorRegistry, OdnoklassnikiPublicSearchConnector,
-    ProfiRuConnector, SearchRequest, UnconfiguredConnector, VKCommunityConnector,
+    ConnectorRegistry, ProfiRuConnector, SearchRequest, UnconfiguredConnector, VKCommunityConnector,
 )
 
 
@@ -67,23 +66,21 @@ class ConnectorRegistryTests(unittest.TestCase):
             connector.search(SearchRequest(query="ремонт"))
 
 
-    def test_avito_public_search_url_uses_query_city_and_region(self):
-        class Browser:
-            pass
-        connector = AvitoPublicSearchConnector(Browser())
-        url = connector.build_search_url(SearchRequest(
-            query="ищу мастера", city="Оренбург", region="Оренбургская область"
-        ))
-        self.assertIn("avito.ru/all?q=", url)
-        self.assertIn("%D0%9E%D1%80%D0%B5%D0%BD%D0%B1%D1%83%D1%80%D0%B3", url)
+    def test_avito_is_not_ready_until_profile_connector_exists(self):
+        registry = ConnectorRegistry({"VK": VKCommunityConnector(FakeBrowser())})
+        status = {item.platform: item for item in registry.statuses()}["Avito"]
+        self.assertFalse(status.ready)
+        self.assertEqual(status.state, "not_configured")
+        with self.assertRaisesRegex(RuntimeError, "Avito"):
+            registry.get("Avito").search(SearchRequest(query="ремонт"))
 
-    def test_ok_public_search_url_is_platform_scoped(self):
-        class Browser:
-            pass
-        connector = OdnoklassnikiPublicSearchConnector(Browser())
-        url = connector.build_search_url(SearchRequest(query="ищу мастера", city="Орск"))
-        self.assertTrue(url.startswith("https://ok.ru/search?st.query="))
-        self.assertIn("%D0%9E%D1%80%D1%81%D0%BA", url)
+    def test_ok_is_not_ready_until_profile_connector_exists(self):
+        registry = ConnectorRegistry({"VK": VKCommunityConnector(FakeBrowser())})
+        status = {item.platform: item for item in registry.statuses()}["Одноклассники"]
+        self.assertFalse(status.ready)
+        self.assertEqual(status.state, "not_configured")
+        with self.assertRaisesRegex(RuntimeError, "Одноклассники"):
+            registry.get("Одноклассники").search(SearchRequest(query="ремонт"))
 
     def test_profi_is_not_marked_ready_without_verified_search_route(self):
         status = ProfiRuConnector().status()

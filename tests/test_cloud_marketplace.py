@@ -43,7 +43,7 @@ class CloudMarketplaceClientTests(unittest.TestCase):
 
     def test_create_listing_requires_auth_and_maps_fields(self):
         payload = {"kind": "Ищу", "category": "Товары", "title": "Куплю цветы",
-                   "description": "Букет к празднику", "city": "Орск",
+                   "description": "Букет к празднику", "region": "Оренбургская область", "city": "Орск",
                    "price": "3000", "contact": "@buyer"}
         with self.assertRaises(CloudMarketplaceError):
             self.client.create_listing(payload)
@@ -57,13 +57,15 @@ class CloudMarketplaceClientTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[1], "/rest/v1/marketplace_listings")
         self.assertEqual(request.call_args.args[2]["currency"], "RUB")
         self.assertEqual(request.call_args.args[2]["owner_id"], "u1")
+        self.assertEqual(request.call_args.args[2]["region"], "Оренбургская область")
 
     def test_public_search_filters_and_pagination(self):
         with patch.object(self.client, "_request", return_value=[]) as request:
-            self.client.list_listings(search="цветы", kind="Ищу", city="Орск", limit=20, offset=40)
+            self.client.list_listings(search="цветы", kind="Ищу", city="Орск", region="Оренбургская область", limit=20, offset=40)
         query = request.call_args.kwargs["query"]
         self.assertEqual(query["kind"], "eq.Ищу")
         self.assertEqual(query["city"], "ilike.*Орск*")
+        self.assertEqual(query["region"], "ilike.*Оренбургская область*")
         self.assertEqual(query["limit"], 20)
         self.assertEqual(query["offset"], 40)
         self.assertIn("цветы", query["or"])

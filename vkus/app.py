@@ -607,7 +607,7 @@ class VkusApp:
                     messagebox.showerror("Vkus — " + platform, message, parent=self.root)
                 else:
                     messagebox.showinfo("Vkus — " + platform,
-                        message + "\\n\\nПрофиль отдельный: cookies VK и других площадок не используются.",
+                        message + "\n\nПрофиль отдельный: cookies VK и других площадок не используются.",
                         parent=self.root)
             self.root.after(0, finish)
 

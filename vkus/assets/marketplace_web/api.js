@@ -49,7 +49,9 @@
     if (!response.ok) {
       const message = data && (data.msg || data.message || data.error_description || data.error);
       if (response.status === 429) throw new Error("Слишком много запросов. Повторите позже.");
-      throw new Error(message || ("Ошибка Marketplace (HTTP " + response.status + ")."));
+      const error = new Error(message || ("Ошибка Marketplace (HTTP " + response.status + ")."));
+      error.status = response.status;
+      throw error;
     }
     return data;
   }
@@ -57,10 +59,16 @@
   async function ensureFreshSession() {
     if (!session) throw new Error("Для этого действия войдите в аккаунт Vkus.");
     if (session.expires_at && session.expires_at > Math.floor(Date.now() / 1000) + 60) return;
-    const refreshed = await request("/auth/v1/token?grant_type=refresh_token", {
-      method: "POST", body: jsonBody({ refresh_token: session.refresh_token })
-    });
-    if (!refreshed || !refreshed.access_token) {
+    let refreshed;
+    try {
+      refreshed = await request("/auth/v1/token?grant_type=refresh_token", {
+        method: "POST", body: jsonBody({ refresh_token: session.refresh_token })
+      });
+    } catch (error) {
+      if ([400, 401, 403].includes(error.status)) saveSession(null);
+      throw error;
+    }
+    if (!refreshed || !refreshed.access_token || !refreshed.refresh_token) {
       saveSession(null);
       throw new Error("Сессия истекла. Войдите снова.");
     }
@@ -122,8 +130,14 @@
   async function invokeDirect(name, data = {}) {
     switch (name) {
       case "marketplace_bootstrap": {
-        const rows = await searchListings();
-        return statePayload(rows);
+        try {
+          return statePayload(await searchListings());
+        } catch (error) {
+          // A revoked/expired saved session must not block public guest browsing.
+          if (session && ![400, 401, 403].includes(error.status)) throw error;
+          saveSession(null);
+          return statePayload(await searchListings());
+        }
       }
       case "marketplace_search":
         return { listings: publicRows(await searchListings(data)), error: "" };

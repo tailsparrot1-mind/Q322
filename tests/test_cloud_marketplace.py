@@ -56,6 +56,7 @@ class CloudMarketplaceClientTests(unittest.TestCase):
         self.assertEqual(result["id"], "listing-1")
         self.assertEqual(request.call_args.args[1], "/rest/v1/marketplace_listings")
         self.assertEqual(request.call_args.args[2]["currency"], "RUB")
+        self.assertEqual(request.call_args.args[2]["owner_id"], "u1")
 
     def test_public_search_filters_and_pagination(self):
         with patch.object(self.client, "_request", return_value=[]) as request:
@@ -94,6 +95,17 @@ class CloudMarketplaceClientTests(unittest.TestCase):
         payload["price"] = "-1"
         with self.assertRaises(ValueError):
             self.client._normalize_listing(payload)
+
+
+    def test_response_insert_uses_authenticated_sender_id(self):
+        self.client.session = type("Session", (), {
+            "access_token": "token", "refresh_token": "refresh",
+            "user": {"id": "sender-7"},
+        })()
+        with patch.object(self.client, "_request", return_value=[{"id": "response-1"}]) as request:
+            self.client.respond_to_listing("listing-1", "Готов обсудить")
+        self.assertEqual(request.call_args.args[2]["sender_id"], "sender-7")
+        self.assertEqual(request.call_args.args[2]["listing_id"], "listing-1")
 
     def test_incoming_responses_are_scoped_to_owned_listings(self):
         self.client.session = type("Session", (), {

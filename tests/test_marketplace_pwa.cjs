@@ -1,0 +1,107 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+
+const source = fs.readFileSync("vkus/assets/marketplace_web/api.js", "utf8");
+
+function boot({ storedSession = null, fetchImpl } = {}) {
+  const values = new Map();
+  if (storedSession) values.set("vkus.marketplace.auth.v1", JSON.stringify(storedSession));
+  const localStorage = {
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key)
+  };
+  const window = {};
+  const context = {
+    window, localStorage, URLSearchParams, Date, Math, JSON, String, Number,
+    Object, Error, Promise, fetch: fetchImpl || (async () => response(200, [])),
+    console
+  };
+  vm.runInNewContext(source, context, { filename: "api.js" });
+  return { invoke: window.marketplaceInvoke, values };
+}
+
+function response(status, data) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => data === null ? "" : JSON.stringify(data)
+  };
+}
+
+test("guest bootstrap reads active public listings", async () => {
+  const calls = [];
+  const app = boot({ fetchImpl: async (url, options) => {
+    calls.push({ url: String(url), options });
+    return response(200, []);
+  }});
+  const result = await app.invoke("marketplace_bootstrap");
+  assert.equal(result.authenticated, false);
+  assert.deepEqual(Array.from(result.listings), []);
+  assert.match(calls[0].url, /marketplace_listings/);
+  assert.equal(calls[0].options.method, undefined);
+});
+
+test("signup stores a Supabase session and marketplace role", async () => {
+  const app = boot({ fetchImpl: async (_url, options) => {
+    assert.equal(options.method, "POST");
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.data.marketplace_role, "Соискатель");
+    return response(200, {
+      access_token: "access-1", refresh_token: "refresh-1",
+      expires_in: 3600, user: { id: "user-1", email: "test@example.com", user_metadata: { marketplace_role: "Соискатель" } }
+    });
+  }});
+  const result = await app.invoke("marketplace_sign_up", {
+    email: "test@example.com", password: "password-123", role: "Соискатель"
+  });
+  assert.equal(result.authenticated, true);
+  assert.equal(result.role, "Соискатель");
+  assert.ok(app.values.has("vkus.marketplace.auth.v1"));
+});
+
+test("create listing sends user JWT and validated listing fields", async () => {
+  const storedSession = {
+    access_token: "access-1", refresh_token: "refresh-1",
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    user: { id: "user-1", user_metadata: { marketplace_role: "Рекламодатель" } }
+  };
+  const app = boot({ storedSession, fetchImpl: async (url, options) => {
+    assert.match(String(url), /marketplace_listings/);
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers.Authorization, "Bearer access-1");
+    const payload = JSON.parse(options.body);
+    assert.equal(payload.kind, "Ищу");
+    assert.equal(payload.city, "Орск");
+    return response(201, [{ id: "listing-1", ...payload }]);
+  }});
+  const result = await app.invoke("marketplace_create_listing", { payload: {
+    kind: "Ищу", category: "Услуги", title: "Нужен мастер",
+    description: "Починить ноутбук", city: "Орск", price: "1500"
+  }});
+  assert.equal(result.ok, true);
+  assert.equal(result.listing.id, "listing-1");
+});
+
+test("expired revoked session is cleared and guest bootstrap still works", async () => {
+  const storedSession = {
+    access_token: "expired", refresh_token: "revoked",
+    expires_at: 1, user: { id: "user-1", user_metadata: {} }
+  };
+  const calls = [];
+  const app = boot({ storedSession, fetchImpl: async (url, options) => {
+    calls.push({ url: String(url), options });
+    if (String(url).includes("grant_type=refresh_token")) {
+      return response(401, { message: "Invalid Refresh Token" });
+    }
+    return response(200, []);
+  }});
+  const result = await app.invoke("marketplace_bootstrap");
+  assert.equal(result.authenticated, false);
+  assert.equal(result.error, "");
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].options.headers.Authorization.startsWith("Bearer sb_publishable_"), true);
+  assert.equal(app.values.has("vkus.marketplace.auth.v1"), false);
+});

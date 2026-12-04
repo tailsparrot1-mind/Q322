@@ -6,13 +6,14 @@ if sys.platform.startswith('linux'):
     os.environ.setdefault('WEBKIT_DISABLE_DMABUF_RENDERER', '1')
 
 import json
-import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 from datetime import datetime
 from pathlib import Path
+import threading
 
 from vkus.browser import BrowserManager
+from vkus.connectors import ConnectorRegistry, ProfiRuConnector, VKCommunityConnector
 from vkus.checks import build_checks
 from vkus.check_runner import CheckRunner, CheckResult
 from vkus.storage import load_settings, save_settings, setup_logging
@@ -114,6 +115,11 @@ class VkusApp:
         self.settings = load_settings()
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
+        self.connectors = ConnectorRegistry({
+            'VK': VKCommunityConnector(self.browser),
+            'Профи.ру': ProfiRuConnector(),
+        })
+        self.exchange_connector_status_cache = {}
         self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
         self.status = {c.key: None for c in self.checks}
@@ -428,9 +434,17 @@ class VkusApp:
                          font=('DejaVu Sans', 11)).pack(expand=True)
         page.pack(fill='both', expand=True)
 
+    def _refresh_exchange_connector_statuses(self):
+        """Refresh truthful per-platform states; never infer readiness from selection."""
+        self.exchange_connector_status_cache = {
+            status.platform: status for status in self.connectors.statuses()
+        }
+        return self.exchange_connector_status_cache
+
     def _show_exchange(self):
         """Display Биржа as a full in-app tab, matching the approved full-screen reference."""
         self._set_nav_active('Биржа')
+        self._refresh_exchange_connector_statuses()
         if getattr(self, 'app_header', None) is not None:
             self.app_header.pack_forget()
         if getattr(self, 'body', None) is not None:
@@ -450,7 +464,7 @@ class VkusApp:
         self.exchange_window = self.root  # Same main window; no Toplevel.
         self.exchange_canvas = tk.Canvas(self.exchange_page, bg='#030817', highlightthickness=0, bd=0)
         self.exchange_canvas.pack(fill='both', expand=True)
-        self.exchange_sources_selected = {'Avito'}
+        self.exchange_sources_selected = {'VK'}
         self.exchange_categories_selected = {
             'Потенциальные покупатели', 'Люди с актуальной потребностью',
             'Интерес к товарам и услугам', 'Обсуждения и рекомендации',
@@ -612,11 +626,23 @@ class VkusApp:
             return
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
-    def _exchange_find(self, all_sources=False):
-        """Prepare an audience-search request for selected sources or all sources.
+    def _show_profile_connection_required(self, request, platforms):
+        """Refuse anonymous scraping: platform searches require a connected profile."""
+        names = ', '.join(platforms)
+        messagebox.showinfo(
+            'Vkus — подключение профиля',
+            f'Поиск через {names} пока не запускается: профиль этой площадки ещё не подключён.\\n\\n'
+            'Сначала необходимо добавить авторизацию отдельного аккаунта и проверить его сессию. '
+            'Публичный глобальный поиск вместо профиля не используется.',
+            parent=self.exchange_window
+        )
 
-        This stores a structured request for future connector integration. It does
-        not claim to collect live results while external connectors are unavailable.
+    def _exchange_find(self, all_sources=False):
+        """Route the audience brief into the real VK connector when selected.
+
+        The old flow only saved a request and showed a dialog. VK is the only
+        external connector currently implemented, so this starts that real
+        workflow and explicitly leaves other selected sources unclaimed.
         """
         query = self.exchange_query_var.get().strip()
         placeholder = getattr(self, 'exchange_query_placeholder', '')
@@ -625,11 +651,10 @@ class VkusApp:
                 'Укажите нишу, для которой нужно найти целевую аудиторию. Например: «цветочный магазин».',
                 parent=self.exchange_window)
             return
-        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
+        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Одноклассники', 'Форумы')
         selected = set(getattr(self, 'exchange_sources_selected', set()))
         if all_sources:
-            sources = list(source_order)
-            scope = 'all'
+            sources, scope = list(source_order), 'all'
         else:
             if not selected:
                 messagebox.showwarning('Vkus — поиск ЦА',
@@ -638,26 +663,57 @@ class VkusApp:
                 return
             sources = [name for name in source_order if name in selected]
             scope = 'selected'
-        selected_categories = sorted(getattr(self, 'exchange_categories_selected', set()))
         request = {
-            'query': query,
-            'scope': scope,
-            'sources': sources,
+            'query': query, 'scope': scope, 'sources': sources,
             'city': getattr(self, 'exchange_city', 'Оренбург'),
             'radius': getattr(self, 'exchange_radius', '50 км'),
             'period': getattr(self, 'exchange_period', 'За всё время'),
             'category': getattr(self, 'exchange_category', 'Все категории'),
-            'audience_signals': selected_categories,
+            'audience_signals': sorted(getattr(self, 'exchange_categories_selected', set())),
         }
         self.exchange_search_request = request
         self.exchange_search_scope = scope
-        messagebox.showinfo('Vkus — поиск целевой аудитории',
-            'Ниша: ' + query + '\nРежим: ' + ('все источники одновременно' if all_sources else 'только выбранные источники') +
-            '\nИсточники: ' + ', '.join(sources) +
-            '\nГород: ' + request['city'] + ' · ' + request['radius'] +
-            '\nПериод: ' + request['period'] +
-            '\n\nПараметры поиска подготовлены. Сбор реальных результатов начнётся после подключения поисковых коннекторов.',
-            parent=self.exchange_window)
+
+        profile_sources = [name for name in sources if name != 'VK']
+        if 'VK' not in sources and profile_sources:
+            self._show_public_platform_search(request, profile_sources)
+            return
+        unavailable_sources = profile_sources
+        if 'VK' not in sources:
+            unavailable = ', '.join(unavailable_sources or sources)
+            messagebox.showinfo('Vkus — источники поиска',
+                'Для выбранных источников пока нет рабочего сценария поиска.\n\n'
+                f'Ожидают подключения: {unavailable}.', parent=self.exchange_window)
+            return
+        if unavailable_sources:
+            messagebox.showwarning('Vkus — частичный запуск',
+                'Сейчас будет выполнен поиск только через VK. '
+                'Остальные площадки не подключены и не будут считаться проверенными.\n\n'
+                'Ожидают подключения: ' + ', '.join(unavailable_sources),
+                parent=self.exchange_window)
+
+        # Deliberately do not fall back to global VK search: the intended test is
+        # inside a relevant community, not a broad platform-wide query.
+        self._show_search()
+        self.search_query_var.set(query)
+        self.city_var.set(request['city'])
+        self.region_var.set('Все регионы')
+        self._set_search_mode('comments', persist=False)
+        self.search_year_var.set('Все годы')
+        self.search_month_var.set('Все месяцы')
+
+        community_url = self.community_url_var.get().strip()
+        if community_url:
+            self._search_action()
+            return
+
+        self.results_count.config(text='Нужно выбрать сообщество VK')
+        self._render_results([], status='ВЫБЕРИТЕ СООБЩЕСТВО ДЛЯ ПОИСКА ВНУТРИ НЕГО')
+        self._open_community_picker()
+        messagebox.showinfo('Поиск Vkus',
+            'Запрос и город перенесены в поиск VK. Выберите подходящее тематическое сообщество. '
+            'После выбора нажмите «Найти» — Vkus будет проверять комментарии под публикациями выбранного сообщества, '
+            'а не запускать глобальный поиск.', parent=self.root)
 
     def _show_about(self):
         self._restore_main_shell()
@@ -945,6 +1001,19 @@ class VkusApp:
         self.results_count = tk.Label(head, text='Готово к поиску', bg=BG, fg=CYAN,
                                       font=('TkDefaultFont', 8, 'bold'))
         self.results_count.pack(side='right')
+
+        # Honest live progress: indeterminate while the browser is working;
+        # never show a fabricated percentage for a search with unknown duration.
+        progress_style = ttk.Style(self.root)
+        progress_style.configure('Vkus.Search.Horizontal.TProgressbar',
+                                 troughcolor='#071426', background='#16c9f5',
+                                 bordercolor='#071426', lightcolor='#16c9f5',
+                                 darkcolor='#16c9f5', thickness=5)
+        self.search_progress = ttk.Progressbar(
+            page, mode='indeterminate', maximum=100,
+            style='Vkus.Search.Horizontal.TProgressbar')
+        self.search_progress.pack(fill='x', pady=(0, 5))
+        self.search_progress.stop()
 
         results_shell = tk.Frame(page, bg='#020713', highlightthickness=0)
         results_shell.pack(fill='both', expand=True)
@@ -1461,7 +1530,11 @@ class VkusApp:
         self.settings['search_community_name'] = community_name
         self._save_persistent_state()
         self._search_running = True
-        self.results_count.config(text='Идёт поиск… ' + ('КОММЕНТАРИИ' if mode=='comments' else 'ПОСТЫ'))
+        if hasattr(self, 'search_progress'):
+            self.search_progress.start(12)
+        scope_label = community_name if community_url else 'глобальная лента'
+        search_kind = 'комментарии' if mode == 'comments' else 'публикации'
+        self.results_count.config(text=f'VK · {scope_label[:34]} · поиск: {search_kind}')
         self._render_results([], status='ИДЁТ ПОИСК…')
         if hasattr(self, 'log'):
             self.log.insert('end', f'[{datetime.now():%H:%M:%S}] VK поиск: запрос={q or "—"}, регион={region}, город={city}…\n')
@@ -1475,8 +1548,10 @@ class VkusApp:
 
     def _search_worker(self, q, region, city, mode='posts', generation=None, year='Все годы', month='Все месяцы', community_url=''):
         try:
-            if mode == 'comments' and community_url:
+            if community_url and mode == 'comments':
                 found = self.browser.search_community_comments(community_url, q, city, region, year=year, month=month, limit=0)
+            elif community_url and mode == 'posts':
+                found = self.browser.search_community_posts(community_url, q, city, region, year=year, month=month, limit=0)
             else:
                 found = self.browser.search_vk(q, city, region, mode=mode, limit=0, year=year, month=month)
             self.root.after(0, lambda: self._search_finished(found, q, region, city, mode, generation))
@@ -1490,6 +1565,8 @@ class VkusApp:
         if generation is not None and generation != self._search_generation:
             return
         self._search_running = False
+        if hasattr(self, 'search_progress'):
+            self.search_progress.stop()
 
         # UI updates are kept on Tk's main thread.
         self.search_results = [
@@ -1511,6 +1588,8 @@ class VkusApp:
         if generation is not None and generation != self._search_generation:
             return
         self._search_running = False
+        if hasattr(self, 'search_progress'):
+            self.search_progress.stop()
         self.search_results = []
         self.results_count.config(text='Ошибка VK поиска')
         self._render_results([], error=detail)
@@ -1538,6 +1617,7 @@ class VkusApp:
         self.results_canvas.yview_moveto(0)
         for idx,result in enumerate(results):
             text_value=result[0] if len(result)>0 else ''
+            platform_name=result[10] if len(result)>10 else 'VK'
             age=result[2] if len(result)>2 else 'VK';source_url=result[3] if len(result)>3 else ''
             profile_url=result[4] if len(result)>4 else '';kind=result[5] if len(result)>5 else self.search_mode_var.get()
             author=result[6] if len(result)>6 else '';username=result[7] if len(result)>7 else ''
@@ -1546,13 +1626,16 @@ class VkusApp:
             accent=tk.Frame(card,bg=CYAN if idx%2==0 else PURPLE,width=4);accent.pack(side='left',fill='y')
             avatar=tk.Canvas(card,width=46,height=46,bg='#071426',highlightthickness=0);avatar.pack(side='left',padx=(11,9),pady=10)
             avatar.create_oval(4,4,42,42,outline=CYAN if idx%2==0 else PURPLE,width=2)
-            initials=''.join(x[0] for x in author.split()[:2]) or 'VK';avatar.create_text(23,23,text=initials[:3],fill='#fff',font=('TkDefaultFont',7,'bold'))
+            initials=''.join(x[0] for x in author.split()[:2]) or platform_name[:2].upper();avatar.create_text(23,23,text=initials[:3],fill='#fff',font=('TkDefaultFont',7,'bold'))
             body=tk.Frame(card,bg='#071426');body.pack(side='left',fill='both',expand=True,padx=(0,10),pady=9)
-            name_line=author or 'Автор VK не определён'; name_line += (f'  @{username}' if username and username.lower()!=author.lower() else '')
+            name_line=author or f'Автор {platform_name} не указан'; name_line += (f'  @{username}' if username and username.lower()!=author.lower() else '')
             tk.Label(body,text=name_line,bg='#071426',fg='#edf4ff',anchor='w',font=('TkDefaultFont',10,'bold')).pack(fill='x')
-            tk.Label(body,text=f'⌖ {city or "Город не указан"}   •   VK   •   {"КОММЕНТАРИЙ" if kind=="comments" else "ПОСТ"}   •   {age}',bg='#071426',fg='#6f93c3',anchor='w',font=('TkDefaultFont',7)).pack(fill='x',pady=(2,0))
+            tk.Label(body,text=f'⌖ {city or "Город не указан"}   •   {platform_name}   •   {"КОММЕНТАРИЙ" if kind=="comments" else "ПУБЛИЧНОЕ ОБЪЯВЛЕНИЕ"}   •   {age}',bg='#071426',fg='#6f93c3',anchor='w',font=('TkDefaultFont',7)).pack(fill='x',pady=(2,0))
             tk.Label(body,text=text_value,bg='#071426',fg='#d9e7ff',anchor='w',justify='left',wraplength=760,font=('TkDefaultFont',9)).pack(fill='x',pady=(7,0))
-            NeonMessageButton(card,text='✈  СООБЩЕНИЕ',command=lambda r=result:self._add_search_contact(r),width=158,height=38).pack(side='right',padx=10,pady=10)
+            if kind == 'public_listing' and source_url:
+                NeonMessageButton(card,text='↗  ОТКРЫТЬ',command=lambda url=source_url:webbrowser.open(url),width=128,height=38).pack(side='right',padx=10,pady=10)
+            else:
+                NeonMessageButton(card,text='✈  СООБЩЕНИЕ',command=lambda r=result:self._add_search_contact(r),width=158,height=38).pack(side='right',padx=10,pady=10)
         self._results_frame_configure()
 
     def _add_search_contact(self, result):

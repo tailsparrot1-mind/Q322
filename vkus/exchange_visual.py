@@ -130,7 +130,7 @@ def _exchange_redraw(self, _event=None):
         try:
             from PIL import Image, ImageTk
             if name.startswith("source_"):
-                source_name = {"source_vk":"vk", "source_telegram":"telegram", "source_avito":"avito", "source_youdo":"youdo", "source_profi":"profi", "source_forums":"forums"}.get(name, "")
+                source_name = {"source_vk":"vk", "source_telegram":"telegram", "source_avito":"avito", "source_youdo":"youdo", "source_profi":"profi", "source_ok":"ok", "source_forums":"forums"}.get(name, "")
                 if not source_name:
                     return
                 asset_name = {"vk": "vk_brand_vector", "telegram": "telegram_brand_vector"}.get(source_name, source_name)
@@ -364,6 +364,7 @@ def _exchange_redraw(self, _event=None):
         ("Avito", "source_avito", "#f18b42"),
         ("YouDo", "source_youdo", "#f4f5ff"),
         ("Профи.ру", "source_profi", "#ff647e"),
+        ("Одноклассники", "source_ok", "#ff9b43"),
         ("Форумы", "source_forums", "#9b8cff"),
     )
     selected = getattr(self, "exchange_sources_selected", set())
@@ -375,8 +376,22 @@ def _exchange_redraw(self, _event=None):
             rounded(left, 610, left + 132, 691, "#17183b", "#2488ec", 16, 1)
         else:
             rounded(left, 610, left + 132, 691, "#09132e", "#293c78", 16, 1)
-        image_icon(wordmark, left + 66, 634, 46, 36)
-        label(left + 66, 661, name, 11, "#edf2ff", "bold", "n", width=116, fit=True)
+        image_icon(wordmark, left + 66, 632, 42, 32)
+        label(left + 66, 657, name, 10, "#edf2ff", "bold", "n", width=116, fit=True)
+        status = getattr(self, "exchange_connector_status_cache", {}).get(name)
+        state = getattr(status, "state", "not_configured")
+        status_map = {
+            "ready": ("СЕССИЯ ПОДТВЕРЖДЕНА", "#62e7bd"),
+            "browser_ready": ("БРАУЗЕР ДОСТУПЕН", "#ffcb70"),
+            "needs_login": ("НУЖЕН ВХОД", "#ffcb70"),
+            "error": ("ОШИБКА ПРОВЕРКИ", "#ff7189"),
+            "not_configured": ("НЕТ КОННЕКТОРА", "#8795b8"),
+        }
+        status_text, status_color = status_map.get(
+            state, ("СТАТУС НЕИЗВЕСТЕН", "#8795b8")
+        )
+        label(left + 66, 678, status_text, 6, status_color, "bold", "n",
+              width=126, fit=True)
 
     rounded(1185, 610, 1343, 691, "#09132e", "#8d5bdb", 16, 1)
     label(1264, 630, "+", 30, "#c9a7ff", "bold", "n")
@@ -493,8 +508,8 @@ def _exchange_redraw(self, _event=None):
 
     # Bottom status strip.
     rule(300, 904, 1618, 904, "#24345f")
-    dot(315, 920, 3, "#e9b85a")
-    label(326, 913, "Источники: ожидают подключения", 8, "#8fa4ce", width=380, fit=True)
+    dot(315, 920, 3, "#42dfb1")
+    label(326, 913, "VK: поиск доступен · остальные источники ожидают подключения", 8, "#a9c5e8", width=510, fit=True)
     label(1020, 913, "Данные и статистика появятся после интеграции", 8,
           "#7188b6", "normal", "center", width=540, fit=True)
     label(1599, 913, "VKUS 3.28", 8, "#9b83c9", "bold", "ne")

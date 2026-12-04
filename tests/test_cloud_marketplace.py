@@ -65,7 +65,30 @@ class CloudMarketplaceClientTests(unittest.TestCase):
         self.assertEqual(query["city"], "ilike.*Орск*")
         self.assertEqual(query["limit"], 20)
         self.assertEqual(query["offset"], 40)
-        self.assertIn("цветы", query["or"])
+        self.assertIn("цветы", query["and"])
+
+
+    def test_search_requires_all_words_without_requiring_phrase_order(self):
+        with patch.object(self.client, "_request", return_value=[]) as request:
+            self.client.list_listings(search="ремонт ноутбука")
+        expression = request.call_args.kwargs["query"]["and"]
+        self.assertIn("title.ilike.*ремонт*", expression)
+        self.assertIn("description.ilike.*ноутбука*", expression)
+        self.assertEqual(expression.count("or("), 2)
+
+    def test_search_filter_punctuation_cannot_change_postgrest_expression(self):
+        with patch.object(self.client, "_request", return_value=[]) as request:
+            self.client.list_listings(search='ноутбук),status.eq.Удалено,or(title.ilike.*')
+        query = request.call_args.kwargs["query"]
+        expression = query["and"]
+        self.assertNotIn("status.eq", expression)
+        self.assertNotIn("Удалено", expression)
+        self.assertEqual(expression.count("or("), 7)
+
+    def test_city_filter_discards_filter_grammar_characters(self):
+        with patch.object(self.client, "_request", return_value=[]) as request:
+            self.client.list_listings(city="Орск),status.eq.Архив")
+        self.assertEqual(request.call_args.kwargs["query"]["city"], "ilike.*Орск status eq Архив*")
 
     def test_profile_upsert_uses_authenticated_user_id(self):
         self.client.session = type("Session", (), {

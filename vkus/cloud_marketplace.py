@@ -355,7 +355,7 @@ class SupabaseMarketplaceClient:
             raise ValueError("Сообщение должно содержать от 1 до 2000 символов.")
         result = self._request(
             "POST", "/rest/v1/marketplace_responses",
-            {"listing_id": str(listing_id), "message": message},
+            {"listing_id": str(listing_id), "sender_id": self.session.user["id"], "message": message},
             authenticated=True,
         )
         return (result or [{}])[0]

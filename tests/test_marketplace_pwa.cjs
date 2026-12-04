@@ -44,6 +44,22 @@ test("guest bootstrap reads active public listings", async () => {
   assert.equal(calls[0].options.method, undefined);
 });
 
+
+test("search sends region and city as prefix/suffix-safe PostgREST filters", async () => {
+  let requestedUrl = "";
+  const app = boot({ fetchImpl: async url => {
+    requestedUrl = String(url);
+    return response(200, []);
+  }});
+  await app.invoke("marketplace_search", {
+    region: "Оренбургская область", city: "Орск", search: "ремонт"
+  });
+  const parsed = new URL(requestedUrl);
+  assert.equal(parsed.searchParams.get("region"), "ilike.*Оренбургская область*");
+  assert.equal(parsed.searchParams.get("city"), "ilike.*Орск*");
+  assert.match(parsed.searchParams.get("or"), /region.ilike/);
+});
+
 test("signup stores a Supabase session and marketplace role", async () => {
   const app = boot({ fetchImpl: async (_url, options) => {
     assert.equal(options.method, "POST");
@@ -75,12 +91,13 @@ test("create listing sends user JWT and validated listing fields", async () => {
     const payload = JSON.parse(options.body);
     assert.equal(payload.kind, "Ищу");
     assert.equal(payload.city, "Орск");
+    assert.equal(payload.region, "Оренбургская область");
     assert.equal(payload.owner_id, "user-1");
     return response(201, [{ id: "listing-1", ...payload }]);
   }});
   const result = await app.invoke("marketplace_create_listing", { payload: {
     kind: "Ищу", category: "Услуги", title: "Нужен мастер",
-    description: "Починить ноутбук", city: "Орск", price: "1500"
+    description: "Починить ноутбук", region: "Оренбургская область", city: "Орск", price: "1500"
   }});
   assert.equal(result.ok, true);
   assert.equal(result.listing.id, "listing-1");

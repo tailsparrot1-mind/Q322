@@ -6,6 +6,7 @@ VK Firefox profile/session is deliberately untouched.
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 import time
 import socket
@@ -34,6 +35,26 @@ _CITY_SLUGS = {
     "челябинск": "chelyabinsk", "пермь": "perm", "омск": "omsk",
     "новосибирск": "novosibirsk", "краснодар": "krasnodar",
 }
+
+
+_DEMAND_TERMS = re.compile(
+    r"\\b(ищу|ищем|нужен|нужна|нужно|требуется|заказать|куплю|посоветуйте|"
+    r"подскажите|кто может|кто сможет|ищется)\\b", re.IGNORECASE
+)
+_OFFER_TERMS = re.compile(
+    r"\\b(предлагаю|оказываю|выполняем|выполню|продаю|услуги|мастерская|"
+    r"профессионально|опытный мастер)\\b", re.IGNORECASE
+)
+
+
+def classify_demand_signal(text: str) -> str:
+    """Conservative lexical hint; it is not an AI or verified-intent decision."""
+    value = str(text or "")
+    if _DEMAND_TERMS.search(value):
+        return "possible_demand"
+    if _OFFER_TERMS.search(value):
+        return "likely_offer"
+    return "manual_review"
 
 
 def avito_search_url(query: str, city: str = "") -> str:
@@ -167,7 +188,7 @@ class PlatformProfile:
                     preview = title
                 results.append({
                     "source": "Avito", "title": title, "url": href,
-                    "preview": preview[:1200], "city": city,
+                    "preview": preview[:1200], "city": city,\n                    "intent_signal": classify_demand_signal(title + "\\n" + preview),
                 })
             except WebDriverException:
                 continue

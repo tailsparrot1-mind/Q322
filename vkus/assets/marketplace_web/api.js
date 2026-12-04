@@ -91,9 +91,9 @@
     const region = String(args.region || "").trim().slice(0, 80);
     if (region) params.set("region", "ilike.*" + region.replace(/[,*()]/g, "") + "*");
     const city = String(args.city || "").trim().slice(0, 80);
-    if (city) params.set("city", "ilike.*" + city.replace(/[,*()]/g, ""));
+    if (city) params.set("city", "ilike.*" + city.replace(/[,*()]/g, "") + "*");
     const search = String(args.search || "").trim().slice(0, 160).replace(/[%_*(),]/g, " ");
-    if (search) params.set("or", "(title.ilike.*" + search + "*,description.ilike.*" + search + "*,city.ilike.*" + search + "*,category.ilike.*" + search + "*)");
+    if (search) params.set("or", "(title.ilike.*" + search + "*,description.ilike.*" + search + "*,city.ilike.*" + search + "*,region.ilike.*" + search + "*,category.ilike.*" + search + "*)");
     return (await request("/rest/v1/marketplace_listings?" + params, {}, !!session)) || [];
   }
   function publicRows(rows) { return (rows || []).map(row => Object.fromEntries(Object.entries(row).filter(([key]) => publicSelect.split(",").includes(key)))); }

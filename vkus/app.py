@@ -568,6 +568,8 @@ class VkusApp:
             return
         if not hasattr(self, "platform_profile_status"):
             self.platform_profile_status = {}
+        if self.platform_profile_status.get(platform) == "Открываю профиль…":
+            return
         self.platform_profile_status[platform] = "Открываю профиль…"
         self._exchange_redraw()
 
@@ -671,6 +673,15 @@ class VkusApp:
                          anchor="w", justify="left", wraplength=780,
                          font=("DejaVu Sans", 10, "bold")).pack(fill="x", padx=12, pady=(10, 4))
                 preview = item.get("preview") or ""
+                signal = item.get("intent_signal", "manual_review")
+                signal_text = {
+                    "possible_demand": "Возможный сигнал спроса — проверить",
+                    "likely_offer": "Похоже на предложение услуги",
+                    "manual_review": "Намерение не определено — проверить вручную",
+                }.get(signal, "Нужно проверить вручную")
+                tk.Label(card, text=signal_text, bg="#0c1d3d",
+                         fg="#6fe3c1" if signal == "possible_demand" else "#f0bd6c",
+                         anchor="w", font=("DejaVu Sans", 8, "bold")).pack(fill="x", padx=12, pady=(0, 4))
                 tk.Label(card, text=preview[:900], bg="#0c1d3d", fg="#a9bee3",
                          anchor="w", justify="left", wraplength=780,
                          font=("DejaVu Sans", 8)).pack(fill="x", padx=12, pady=(0, 6))

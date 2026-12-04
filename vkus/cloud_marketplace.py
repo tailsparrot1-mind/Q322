@@ -273,10 +273,10 @@ class SupabaseMarketplaceClient:
                 self.session_persistence_available = bool(self._keyring())
 
     def list_listings(self, *, search: str = "", kind: str = "Все типы",
-                      category: str = "Все категории", city: str = "",
+                      category: str = "Все категории", city: str = "", region: str = "",
                       limit: int = 50, offset: int = 0) -> list[dict]:
         query: dict[str, Any] = {
-            "select": "id,owner_id,kind,category,title,description,city,price,currency,contact,status,created_at,updated_at",
+            "select": "id,owner_id,kind,category,title,description,region,district,city,price,currency,contact,status,created_at,updated_at",
             "status": "eq.Активно",
             "order": "created_at.desc",
             "limit": max(1, min(int(limit), 100)),
@@ -286,13 +286,15 @@ class SupabaseMarketplaceClient:
             query["kind"] = "eq." + kind
         if category != "Все категории":
             query["category"] = "eq." + category
+        if region.strip():
+            query["region"] = "ilike.*" + region.strip()[:80] + "*"
         if city.strip():
             query["city"] = "ilike.*" + city.strip() + "*"
         if search.strip():
             safe = search.strip().replace("%", r"\%").replace("_", r"\_").replace("*", r"\*")
             query["or"] = (
                 f"(title.ilike.*{safe}*,description.ilike.*{safe}*,"
-                f"city.ilike.*{safe}*,category.ilike.*{safe}*)"
+                f"city.ilike.*{safe}*,region.ilike.*{safe}*,category.ilike.*{safe}*)"
             )
         result = self._request("GET", "/rest/v1/marketplace_listings",
                                authenticated=self.is_authenticated, query=query)
@@ -445,6 +447,7 @@ class SupabaseMarketplaceClient:
             "category": payload["category"],
             "title": title,
             "description": description,
+            "region": str(payload.get("region") or "").strip()[:80] or None,
             "city": city,
             "price": raw_price,
             "currency": currency,

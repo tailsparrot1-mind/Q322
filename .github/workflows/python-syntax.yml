@@ -92,6 +92,7 @@ jobs:
           node --check vkus/assets/marketplace_web/pwa.js
           node --check vkus/assets/marketplace_web/sw.js
           node --test tests/test_marketplace_pwa.cjs
+          VKUS_LIVE_SUPABASE_SMOKE=1 node --test tests/test_marketplace_live.cjs
       - name: Validate PWA manifest and required assets
         run: |
           python -m json.tool vkus/assets/marketplace_web/manifest.webmanifest >/dev/null

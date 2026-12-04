@@ -763,11 +763,19 @@ class VkusApp:
                 tk.Label(card,text='✦',bg='#101f43',fg=accent,font=('DejaVu Sans',24,'bold')).pack(pady=(8,1))
             tk.Label(card,text=title,bg='#101f43',fg='#f1f4ff',font=('DejaVu Sans',10,'bold')).pack()
             if asset == 'odnoklassniki':
-                tk.Button(card, text='ПОДКЛЮЧИТЬ ПРОФИЛЬ',
+                actions = tk.Frame(card, bg='#101f43')
+                actions.pack(pady=(3,0))
+                selected_ok = 'Одноклассники' in getattr(self, 'exchange_sources_selected', set())
+                tk.Button(actions, text='ВЫБРАНО' if selected_ok else 'ВЫБРАТЬ',
+                          command=lambda: self._exchange_toggle_source('Одноклассники'),
+                          bg='#315e91' if selected_ok else '#1b3154', fg='white',
+                          activebackground='#416fa4', relief='flat', bd=0,
+                          padx=5, pady=3, font=('DejaVu Sans',6,'bold')).pack(side='left', padx=2)
+                tk.Button(actions, text='ПОДКЛЮЧИТЬ',
                           command=lambda: self._open_platform_profile('Одноклассники'),
                           bg='#7b431c', fg='white', activebackground='#a95e27',
-                          relief='flat', bd=0, padx=7, pady=4,
-                          font=('DejaVu Sans',7,'bold')).pack(pady=(3,0))
+                          relief='flat', bd=0, padx=5, pady=3,
+                          font=('DejaVu Sans',6,'bold')).pack(side='left', padx=2)
             else:
                 tk.Label(card,text=status,bg='#101f43',fg=accent,font=('DejaVu Sans',8,'bold')).pack(pady=(2,0))
         grid.grid_columnconfigure((0,1,2),weight=1)
@@ -779,6 +787,15 @@ class VkusApp:
         btn.pack(anchor='e',padx=22,pady=(2,14))
         win.bind('<Escape>',lambda _e:win.destroy())
         win.focus_force()
+
+    def _exchange_toggle_source(self, name):
+        selected = getattr(self, 'exchange_sources_selected', set())
+        if name in selected:
+            selected.remove(name)
+        else:
+            selected.add(name)
+        self.exchange_sources_selected = selected
+        self._exchange_redraw()
 
     def _exchange_menu(self, event, title, options):
         menu = tk.Menu(self.root, tearoff=0, bg='#0a1531', fg='#edf3ff',
@@ -814,7 +831,7 @@ class VkusApp:
                 'Укажите нишу, для которой нужно найти целевую аудиторию. Например: «цветочный магазин».',
                 parent=self.exchange_window)
             return
-        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
+        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Одноклассники', 'Форумы')
         selected = set(getattr(self, 'exchange_sources_selected', set()))
         if all_sources:
             sources = list(source_order)

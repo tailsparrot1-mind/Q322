@@ -42,16 +42,16 @@
   -webkit-tap-highlight-color:transparent;
 }
 .role-hotspot--applicant{
-  left:16.8%;
-  top:66.1%;
-  width:30.8%;
-  height:11.4%;
+  left:17.0%;
+  top:66.3%;
+  width:30.5%;
+  height:10.5%;
 }
 .role-hotspot--advertiser{
-  left:52.6%;
-  top:66.1%;
-  width:30.8%;
-  height:11.4%;
+  left:52.8%;
+  top:66.3%;
+  width:30.5%;
+  height:10.5%;
 }
 .role-hotspot:hover{
   background:rgba(255,255,255,.045);
@@ -66,5 +66,4 @@
 @media(max-width:620px){
   .gate-backdrop{padding:6px}
   .gate-card{width:100%}
-  .role-hotspot{height:12.5%}
 }

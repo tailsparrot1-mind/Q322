@@ -130,11 +130,12 @@
   async function invokeDirect(name, data = {}) {
     switch (name) {
       case "marketplace_bootstrap": {
+        const hadSession = !!session;
         try {
           return statePayload(await searchListings());
         } catch (error) {
           // A revoked/expired saved session must not block public guest browsing.
-          if (session && ![400, 401, 403].includes(error.status)) throw error;
+          if (!hadSession || ![400, 401, 403].includes(error.status)) throw error;
           saveSession(null);
           return statePayload(await searchListings());
         }

@@ -379,7 +379,7 @@ def _exchange_redraw(self, _event=None):
         label(left + 66, 661, name, 11, "#edf2ff", "bold", "n", width=116, fit=True)
         profile_status = getattr(self, "platform_profile_status", {}).get(name, "")
         if profile_status:
-            status_color = "#5fe6c1" if "открыт" in profile_status.casefold() else "#f0bd6c"
+            status_color = "#5fe6c1" if ("открыт" in profile_status.casefold() or "найдено" in profile_status.casefold()) else "#f0bd6c"
             label(left + 66, 679, profile_status, 6, status_color, "bold", "n",
                   width=126, fit=True)
 

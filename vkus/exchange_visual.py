@@ -377,6 +377,11 @@ def _exchange_redraw(self, _event=None):
             rounded(left, 610, left + 132, 691, "#09132e", "#293c78", 16, 1)
         image_icon(wordmark, left + 66, 634, 46, 36)
         label(left + 66, 661, name, 11, "#edf2ff", "bold", "n", width=116, fit=True)
+        profile_status = getattr(self, "platform_profile_status", {}).get(name, "")
+        if profile_status:
+            status_color = "#5fe6c1" if "открыт" in profile_status.casefold() else "#f0bd6c"
+            label(left + 66, 679, profile_status, 6, status_color, "bold", "n",
+                  width=126, fit=True)
 
     rounded(1185, 610, 1343, 691, "#09132e", "#8d5bdb", 16, 1)
     label(1264, 630, "+", 30, "#c9a7ff", "bold", "n")

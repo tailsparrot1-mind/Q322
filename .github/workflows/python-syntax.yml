@@ -73,3 +73,26 @@ jobs:
           name: Vkus-Q322-license-store-webview
           path: artifacts/*
           if-no-files-found: warn
+
+  marketplace-pwa-static-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate browser JavaScript syntax
+        run: |
+          node --check vkus/assets/marketplace_web/api.js
+          node --check vkus/assets/marketplace_web/app.js
+          node --check vkus/assets/marketplace_web/pwa.js
+          node --check vkus/assets/marketplace_web/sw.js
+      - name: Validate PWA manifest and required assets
+        run: |
+          python -m json.tool vkus/assets/marketplace_web/manifest.webmanifest >/dev/null
+          test -s vkus/assets/marketplace_web/icons/vkus.svg
+          grep -q 'rel="manifest"' vkus/assets/marketplace_web/index.html
+          grep -q 'src="api.js"' vkus/assets/marketplace_web/index.html
+          grep -q 'src="pwa.js"' vkus/assets/marketplace_web/index.html
+          grep -q 'window.marketplaceInvoke' vkus/assets/marketplace_web/api.js
+          grep -q 'window.tkwry.invoke' vkus/assets/marketplace_web/api.js

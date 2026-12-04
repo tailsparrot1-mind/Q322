@@ -213,3 +213,12 @@ Q322/
 Основная доска объявлений переведена с Tkinter-виджетов на локальный HTML/CSS/JS интерфейс внутри уже используемого `tkwry.WebView`. Python/Supabase слой сохранён и доступен через локальный RPC-мост. Локальные файлы интерфейса находятся в `vkus/assets/marketplace_web/`; внешние CSS/JS CDN не требуются. Внешняя «Биржа» не менялась.
 
 Новый UI smoke запускает Vkus под Xvfb и проверяет загрузку WebView, роль/вход, DOM-карточку, поиск, сброс и категории на синтетическом клиенте. До получения артефактов CI и проверки в Kali/VMware не считать WebView-рендер полностью принятым. Фото объявлений пока не подключены: карточки используют графические категории, а не фальшивые фото. Отчёт: `docs/REPORT_Vkus_Marketplace_WebView_2026-11-23.md`.
+
+## Marketplace role gate and platform profiles (04.12.2026)
+
+- The Marketplace role gate again uses the existing `vkus/assets/marketplace_role_gate.png`; the two transparent accessible hotspots call the existing `data-role` registration flow. No replacement role-card design is introduced.
+- Avito, Profi.ru and Odnoklassniki receive separate persistent Firefox profiles under `~/.vkus/platform_profiles/<platform>`. They do not reuse the VK Firefox profile or its cookies. Login is performed manually in each platform window; credentials are not stored in the repository.
+- Avito has a first native-search adapter: query + city are sent to Avito's own search page, up to 50 visible result cards are read from the page DOM, and the results are shown in Vkus. A conservative keyword hint labels possible demand, likely offers, or manual review; it is not a verified-intent or AI classification.
+- Current Avito search does not yet apply radius or period filters. Profi.ru and Odnoklassniki profile launch is implemented, but their search adapters are not yet implemented. Profi.ru order visibility depends on a signed-in specialist account and its configured service profile; Odnoklassniki's official API requires a registered application and OAuth setup.
+- Added unit checks for profile isolation, Avito city routing and demand-hint behavior. CI also compiles the updated application and continues to run the Marketplace WebView smoke test.
+- Work is isolated in draft PR [#6](https://github.com/tailsparrot1-mind/Q322/pull/6); it is not merged into `main`. Actual login, live Avito result extraction and local Kali/VMware behavior still require runtime verification.

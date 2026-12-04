@@ -562,6 +562,12 @@ class VkusApp:
         if 0 <= index < len(names) and names[index] in ("Avito", "Профи.ру"):
             self._open_platform_profile(names[index])
 
+    def _ensure_platform_profile_manager(self):
+        if self.platform_profile_manager is None:
+            from .platform_profiles import PlatformProfileManager
+            self.platform_profile_manager = PlatformProfileManager(self.logger)
+        return self.platform_profile_manager
+
     def _open_platform_profile(self, platform):
         """Open a separate, persistent browser profile without touching VK cookies."""
         if platform not in ("Avito", "Профи.ру", "Одноклассники"):
@@ -572,12 +578,16 @@ class VkusApp:
             return
         self.platform_profile_status[platform] = "Открываю профиль…"
         self._exchange_redraw()
+        try:
+            self._ensure_platform_profile_manager()
+        except Exception as exc:
+            self.platform_profile_status[platform] = "Ошибка запуска"
+            self._exchange_redraw()
+            messagebox.showerror("Vkus — " + platform, str(exc), parent=self.root)
+            return
 
         def worker():
             try:
-                if self.platform_profile_manager is None:
-                    from .platform_profiles import PlatformProfileManager
-                    self.platform_profile_manager = PlatformProfileManager(self.logger)
                 result = self.platform_profile_manager.open_profile(platform)
                 message = result.get("message", "Отдельный профиль открыт.")
                 error = ""
@@ -602,6 +612,11 @@ class VkusApp:
 
     def _exchange_run_avito_search(self, request):
         """Run a real Avito-native search in its isolated Firefox profile and show returned cards."""
+        try:
+            self._ensure_platform_profile_manager()
+        except Exception as exc:
+            messagebox.showerror("Vkus — Avito", str(exc), parent=self.exchange_window)
+            return
         win = tk.Toplevel(self.root)
         win.title("Vkus — результаты поиска Avito")
         win.configure(bg="#07122a")
@@ -619,7 +634,8 @@ class VkusApp:
 
         other_sources = [name for name in request.get("sources", []) if name != "Avito"]
         note_text = ("Запрос выполняется непосредственно на avito.ru. "
-                     "Применяются ключевая фраза и город; радиус и период пока не передаются.")
+                     "Применяются ключевая фраза и город; радиус и период пока не передаются. "
+                     "Метка спроса — предварительная проверка слов, не подтверждённое намерение.")
         if other_sources:
             note_text += " Остальные выбранные источники в этом запуске не опрашиваются: " + ", ".join(other_sources) + "."
         tk.Label(win, text=note_text, bg="#07122a", fg="#91a8d4",
@@ -693,9 +709,6 @@ class VkusApp:
 
         def worker():
             try:
-                if self.platform_profile_manager is None:
-                    from .platform_profiles import PlatformProfileManager
-                    self.platform_profile_manager = PlatformProfileManager(self.logger)
                 result = self.platform_profile_manager.search_avito(
                     request.get("query", ""), request.get("city", ""), limit=50)
                 self.platform_profile_status["Avito"] = f"Найдено: {result.get('count', 0)}"

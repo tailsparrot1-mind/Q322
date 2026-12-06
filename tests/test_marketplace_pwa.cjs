@@ -148,8 +148,8 @@ test("Marketplace role gate keeps the supplied artwork and accessible role hotsp
   const html = fs.readFileSync("vkus/assets/marketplace_web/index.html", "utf8");
   const css = fs.readFileSync("vkus/assets/marketplace_web/role-gate.css", "utf8");
   const image = fs.statSync("vkus/assets/marketplace_web/role-gate.png");
-  assert.match(html, /href="role-gate\\.css"/);
-  assert.match(html, /src="role-gate\\.png"/);
+  assert.match(html, /href="role-gate\.css"/);
+  assert.match(html, /src="role-gate\.png"/);
   assert.match(html, /data-role="Соискатель"/);
   assert.match(html, /data-role="Рекламодатель"/);
   assert.match(css, /role-hotspot--applicant/);

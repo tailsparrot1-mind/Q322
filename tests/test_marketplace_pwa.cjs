@@ -165,7 +165,8 @@ test("PWA provides a PNG home-screen icon for iOS Safari", () => {
   const html = fs.readFileSync("vkus/assets/marketplace_web/index.html", "utf8");
   const manifest = fs.readFileSync("vkus/assets/marketplace_web/manifest.webmanifest", "utf8");
   const icon = fs.statSync("vkus/assets/marketplace_web/icons/apple-touch-icon.png");
-  assert.match(html, /rel="apple-touch-icon"/);
+  assert.match(html, /<link rel="apple-touch-icon" href="icons\/apple-touch-icon\.png">/);
+  assert.equal((html.match(/rel="apple-touch-icon"/g) || []).length, 1);
   assert.match(manifest, /icons\/apple-touch-icon\.png/);
   assert.ok(icon.size > 1000, "The PNG home-screen icon should be present");
 });

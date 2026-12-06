@@ -170,3 +170,10 @@ test("PWA provides a PNG home-screen icon for iOS Safari", () => {
   assert.match(manifest, /icons\/apple-touch-icon\.png/);
   assert.ok(icon.size > 1000, "The PNG home-screen icon should be present");
 });
+
+
+test("Marketplace listing cards show both region and city when available", () => {
+  const app = fs.readFileSync("vkus/assets/marketplace_web/app.js", "utf8");
+  assert.match(app, /card-city[^\n]*item\.region/);
+  assert.match(app, /item\.city/);
+});

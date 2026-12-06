@@ -155,4 +155,7 @@ test("Marketplace role gate keeps the supplied artwork and accessible role hotsp
   assert.match(css, /role-hotspot--applicant/);
   assert.match(css, /role-hotspot--advertiser/);
   assert.ok(image.size > 100000, "The original role artwork should be present as a local asset");
+  const worker = fs.readFileSync("vkus/assets/marketplace_web/sw.js", "utf8");
+  assert.match(worker, /"\.\/role-gate\.css"/);
+  assert.match(worker, /"\.\/role-gate\.png"/);
 });

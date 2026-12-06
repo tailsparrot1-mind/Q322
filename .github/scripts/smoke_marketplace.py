@@ -25,6 +25,7 @@ class SmokeMarketplaceClient:
             "category": "Услуги",
             "title": "Нужен мастер для ремонта квартиры",
             "description": "Демонстрационная заявка на отделку и мелкий ремонт.",
+            "region": "Оренбургская область",
             "city": "Оренбург",
             "price": 5000,
             "currency": "RUB",
@@ -38,7 +39,7 @@ class SmokeMarketplaceClient:
         return self.session is not None
 
     def list_listings(self, *, search="", kind="Все типы",
-                      category="Все категории", city="", limit=100, offset=0):
+                      category="Все категории", city="", region="", limit=100, offset=0):
         if self.list_error:
             raise ValueError(self.list_error)
         rows = list(self.rows)
@@ -51,6 +52,8 @@ class SmokeMarketplaceClient:
             rows = [r for r in rows if r["kind"] == kind]
         if category != "Все категории":
             rows = [r for r in rows if r["category"] == category]
+        if region:
+            rows = [r for r in rows if region.casefold() in r.get("region", "").casefold()]
         if city:
             rows = [r for r in rows if city.casefold() in r["city"].casefold()]
         return rows[offset:offset + limit]

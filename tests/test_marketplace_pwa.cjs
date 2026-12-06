@@ -177,3 +177,31 @@ test("Marketplace listing cards show both region and city when available", () =>
   assert.match(app, /card-city[^\n]*item\.region/);
   assert.match(app, /item\.city/);
 });
+
+
+test("Marketplace sort orders by date and price while keeping unpriced listings last", () => {
+  const appSource = fs.readFileSync("vkus/assets/marketplace_web/app.js", "utf8");
+  const elements = new Map();
+  const element = () => ({
+    onclick: null, value: "", textContent: "", innerHTML: "",
+    dataset: {}, classList: { add() {}, remove() {}, toggle() {} },
+    addEventListener() {}, querySelectorAll() { return []; }
+  });
+  const document = {
+    readyState: "loading",
+    getElementById(id) { if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
+    querySelectorAll() { return []; }
+  };
+  const window = { addEventListener() {}, setTimeout() {} };
+  vm.runInNewContext(appSource, { window, document, console, Intl, Date, Math, JSON, Number, String, Array, Object });
+  assert.equal(typeof window.vkusSortListings, "function");
+  const rows = [
+    { id: "new", created_at: "2026-12-06T10:00:00Z", price: 500 },
+    { id: "cheap", created_at: "2026-12-05T10:00:00Z", price: 100 },
+    { id: "free", created_at: "2026-12-04T10:00:00Z", price: null },
+    { id: "expensive", created_at: "2026-12-03T10:00:00Z", price: 900 }
+  ];
+  assert.deepEqual(Array.from(window.vkusSortListings(rows, "newest"), row => row.id), ["new", "cheap", "free", "expensive"]);
+  assert.deepEqual(Array.from(window.vkusSortListings(rows, "price-asc"), row => row.id), ["cheap", "new", "expensive", "free"]);
+  assert.deepEqual(Array.from(window.vkusSortListings(rows, "price-desc"), row => row.id), ["expensive", "new", "cheap", "free"]);
+});

@@ -50,3 +50,5 @@ Pull request добавляет отдельный CI job для проверк�
 - Сохранён исходный визуальный референс Vkus: `role-gate.png`; дизайн не перерисовывается HTML-карточками.
 - Две прозрачные доступные зоны выбора ролей связаны с текущим auth flow через `data-role`.
 - `role-gate.css` и `role-gate.png` входят в service-worker shell cache, поэтому экран выбора роли остаётся доступен при офлайн-открытии PWA.
+
+- Added a dedicated 180×180 PNG `apple-touch-icon` for iOS Safari; the file is also listed in the web manifest and service-worker shell cache.

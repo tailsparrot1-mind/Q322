@@ -213,3 +213,7 @@ Q322/
 Основная доска объявлений переведена с Tkinter-виджетов на локальный HTML/CSS/JS интерфейс внутри уже используемого `tkwry.WebView`. Python/Supabase слой сохранён и доступен через локальный RPC-мост. Локальные файлы интерфейса находятся в `vkus/assets/marketplace_web/`; внешние CSS/JS CDN не требуются. Внешняя «Биржа» не менялась.
 
 Новый UI smoke запускает Vkus под Xvfb и проверяет загрузку WebView, роль/вход, DOM-карточку, поиск, сброс и категории на синтетическом клиенте. До получения артефактов CI и проверки в Kali/VMware не считать WebView-рендер полностью принятым. Фото объявлений пока не подключены: карточки используют графические категории, а не фальшивые фото. Отчёт: `docs/REPORT_Vkus_Marketplace_WebView_2026-11-23.md`.
+
+## Project passport
+
+Current project status, verified checks, known limitations and next launch steps are maintained in [`docs/VKUS_PROJECT_PASSPORT.md`](docs/VKUS_PROJECT_PASSPORT.md). Read it before continuing development to avoid repeating setup and checks.

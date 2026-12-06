@@ -25,6 +25,7 @@ class SmokeMarketplaceClient:
             "category": "Услуги",
             "title": "Нужен мастер для ремонта квартиры",
             "description": "Демонстрационная заявка на отделку и мелкий ремонт.",
+            "region": "Оренбургская область",
             "city": "Оренбург",
             "price": 5000,
             "currency": "RUB",
@@ -38,7 +39,7 @@ class SmokeMarketplaceClient:
         return self.session is not None
 
     def list_listings(self, *, search="", kind="Все типы",
-                      category="Все категории", city="", limit=100, offset=0):
+                      category="Все категории", city="", region="", limit=100, offset=0):
         if self.list_error:
             raise ValueError(self.list_error)
         rows = list(self.rows)
@@ -51,6 +52,8 @@ class SmokeMarketplaceClient:
             rows = [r for r in rows if r["kind"] == kind]
         if category != "Все категории":
             rows = [r for r in rows if r["category"] == category]
+        if region:
+            rows = [r for r in rows if region.casefold() in r.get("region", "").casefold()]
         if city:
             rows = [r for r in rows if city.casefold() in r["city"].casefold()]
         return rows[offset:offset + limit]
@@ -194,7 +197,26 @@ try:
         if connection_ready:
             break
         pump(app.root, 0.1)
-    assert connection_ready is True, "Initial Marketplace bootstrap RPC did not complete"
+    if connection_ready is not True:
+        diagnostics = js(web, app.root, """JSON.stringify({
+          url: location.href,
+          readyState: document.readyState,
+          bridgePresent: !!window.tkwry,
+          invokeType: typeof (window.tkwry && window.tkwry.invoke),
+          callType: typeof (window.tkwry && window.tkwry.call),
+          connectionState: document.getElementById('connectionState').textContent,
+          backendState: document.getElementById('backendState').textContent,
+          backendDot: document.getElementById('backendStatusDot').className,
+          toast: document.getElementById('toast').textContent,
+          cards: document.querySelectorAll('.listing-card').length
+        })""")
+        raise AssertionError(
+            "Initial Marketplace bootstrap RPC did not complete; "
+            f"diagnostics={diagnostics}; rpc_errors={getattr(page, '_marketplace_rpc_errors', [])}; "
+            f"web_url={getattr(web, 'url', None)!r}; "
+            f"creation_failed={getattr(web, 'creation_failed', None)!r}; "
+            f"last_eval_error={getattr(web, 'last_eval_error', None)!r}"
+        )
     startup_toast = js(web, app.root, "document.getElementById('toast').textContent.trim()")
     connection_label = js(web, app.root, "document.getElementById('connectionState').textContent.trim()")
     backend_label = js(web, app.root, "document.getElementById('backendState').textContent.trim()")

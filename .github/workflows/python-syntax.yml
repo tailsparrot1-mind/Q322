@@ -15,6 +15,10 @@ jobs:
           python-version: "3.12"
       - name: Compile application and tests
         run: python -m compileall -q main.py vkus tests .github/scripts
+      - name: Install dependencies for Marketplace client tests
+        run: python -m pip install selenium
+      - name: Test Supabase marketplace client contract
+        run: python -m unittest discover -s tests -p "test_cloud_marketplace.py" -v
       - name: Package current Vkus source
         run: zip -r Vkus-Q322-embedded-board.zip main.py install.sh run.sh requirements.txt README.md vkus data tests
       - uses: actions/upload-artifact@v4
@@ -73,3 +77,29 @@ jobs:
           name: Vkus-Q322-license-store-webview
           path: artifacts/*
           if-no-files-found: warn
+
+  marketplace-pwa-static-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate browser JavaScript syntax
+        run: |
+          node --check vkus/assets/marketplace_web/api.js
+          node --check vkus/assets/marketplace_web/app.js
+          node --check vkus/assets/marketplace_web/pwa.js
+          node --check vkus/assets/marketplace_web/sw.js
+          node --test tests/test_marketplace_pwa.cjs
+          VKUS_LIVE_SUPABASE_SMOKE=1 node --test tests/test_marketplace_live.cjs
+      - name: Validate PWA manifest and required assets
+        run: |
+          python -m json.tool vkus/assets/marketplace_web/manifest.webmanifest >/dev/null
+          test -s vkus/assets/marketplace_web/icons/vkus.svg
+          grep -q "Content-Security-Policy" vkus/assets/marketplace_web/_headers
+          grep -q 'rel="manifest"' vkus/assets/marketplace_web/index.html
+          grep -q 'src="api.js"' vkus/assets/marketplace_web/index.html
+          grep -q 'src="pwa.js"' vkus/assets/marketplace_web/index.html
+          grep -q 'window.marketplaceInvoke' vkus/assets/marketplace_web/api.js
+          grep -q 'window.tkwry.invoke' vkus/assets/marketplace_web/api.js

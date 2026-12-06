@@ -3,6 +3,8 @@ const SHELL = [
   "./",
   "./index.html",
   "./styles.css",
+  "./role-gate.css",
+  "./role-gate.png",
   "./api.js",
   "./app.js",
   "./pwa.js",

@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="icons/vkus.svg">
   <title>Vkus — Marketplace</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="role-gate.css">
 </head>
 <body>
   <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
@@ -82,17 +83,13 @@
   </main>
 
   <div class="gate-backdrop" id="roleGate">
-    <section class="gate-card">
-      <div class="gate-logo"><span class="brand-mark">V</span><span><b>VKUS</b><small>MARKETPLACE</small></span></div>
-      <p class="eyebrow">ВАШИ ВОЗМОЖНОСТИ</p>
-      <h2>Как вы хотите использовать площадку?</h2>
-      <p class="gate-subtitle">Выберите роль — она поможет настроить ваш опыт на маркетплейсе.</p>
-      <div class="role-options">
-        <button class="role-option" data-role="Соискатель"><span class="role-icon cyan">⌕</span><b>Ищу товар или услугу</b><small>Найти предложение, специалиста или исполнителя</small><span class="role-arrow">→</span></button>
-        <button class="role-option" data-role="Рекламодатель"><span class="role-icon pink">＋</span><b>Размещаю предложения</b><small>Публиковать товары, услуги и объявления</small><span class="role-arrow">→</span></button>
+    <section class="gate-card" aria-label="Выбор роли в Vkus Marketplace">
+      <div class="role-gate-stage">
+        <img class="role-gate-art" src="role-gate.png" alt="Vkus — доска объявлений. Соискатель ищет товары и услуги; рекламодатель размещает предложения." draggable="false">
+        <button class="role-hotspot role-hotspot--applicant" type="button" data-role="Соискатель" aria-label="Выбрать роль соискателя"></button>
+        <button class="role-hotspot role-hotspot--advertiser" type="button" data-role="Рекламодатель" aria-label="Выбрать роль рекламодателя"></button>
       </div>
-      <p class="gate-note">Можно просматривать объявления без входа. Для публикации и откликов понадобится аккаунт.</p>
-      <button class="guest-button" id="continueGuest">Продолжить без входа</button>
+      <button class="role-gate-guest" id="continueGuest" type="button">Продолжить без входа</button>
     </section>
   </div>
 

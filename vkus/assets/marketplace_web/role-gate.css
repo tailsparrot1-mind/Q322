@@ -1,8 +1,8 @@
 /* Restore the supplied Vkus Marketplace role-gate artwork without rebuilding its visual cards. */
 .gate-backdrop{
   padding:clamp(8px,2vw,24px);
-  background:rgba(2,7,24,.38);
-  backdrop-filter:none;
+  background:rgba(1,4,14,.94);
+  backdrop-filter:blur(14px);
 }
 .gate-card{
   width:min(100%,980px);

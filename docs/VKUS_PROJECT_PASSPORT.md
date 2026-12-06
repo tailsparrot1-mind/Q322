@@ -3,7 +3,8 @@
 Обновлено: 06.12.2026  
 Репозиторий: `tailsparrot1-mind/Q322`  
 Рабочая ветка: `feature/marketplace-pwa-free-launch`  
-Текущий PR: [#7 — Marketplace: browser API adapter and free PWA launch foundation](https://github.com/tailsparrot1-mind/Q322/pull/7)  
+Текущий PR: [#7 — Marketplace: browser API adapter and free PWA launch foundation](https://github.com/tailsparrot1-mind/Q322/pull/7)
+Последний зафиксированный head на момент обновления: `b8ba7ac8f53333045b56057757059252f8f3674e`.  
 Статус PR: Draft / открыт. Не сливать в `main`, пока не закрыты проверки перед запуском.
 
 ## 1. Продуктовая архитектура
@@ -37,7 +38,7 @@ Marketplace не является глобальным поисковым кон
 
 ### Web / PWA
 - Добавлен прямой browser API adapter `api.js`, использующий тот же Supabase-проект и те же операции Marketplace.
-- Добавлены manifest, service worker, offline shell, safe-area настройки, CSP/security headers, SVG-иконка и отдельный PNG apple-touch-icon 180×180.
+- Добавлены manifest, service worker, offline shell, safe-area настройки, CSP/security headers, SVG favicon и отдельный PNG apple-touch-icon 180×180. Дублирующая SVG-ссылка apple-touch-icon удалена; PWA-тест теперь требует ровно одну ссылку на PNG.
 - Service worker кэширует оболочку интерфейса; API-ответы, данные объявлений и пользовательские сессии не кэшируются.
 - Добавлены тесты browser transport, регистрации/сессии, поиска региона/города, публикации, отправителя отклика, восстановления истёкшей сессии и наличия PWA-ресурсов.
 - Деплой-инструкция: `vkus/assets/marketplace_web/DEPLOYMENT.md`.
@@ -52,7 +53,8 @@ Marketplace не является глобальным поисковым кон
 ## 4. Проверки и фактический статус
 
 - Workflow #211 на commit `5e4bafb086fc4c35ec70ac99b6240a5dab20d9d5`: compile, PWA static/browser transport + live read-only Supabase checks, Marketplace WebView smoke и License Store WebView smoke — PASS. Проверка не является подтверждением живого authenticated CRUD или работы на реальных телефонах.
-- На текущем head `3aca9e4a2484bb728f3aa87c173494bc861fa071` workflow #212: compile, PWA static/live read-only checks и License Store WebView smoke — PASS. Первый запуск Marketplace WebView smoke завершился timeout при получении результата `document.readyState` из WebView; production-код не локализован как причина. Повторный запуск failed job начат, результат нужно проверить.
+- На head `3aca9e4a2484bb728f3aa87c173494bc861fa071` workflow #212: compile, PWA static/live read-only checks и License Store WebView smoke — PASS. Первый запуск Marketplace WebView smoke завершился timeout при получении результата `document.readyState` из WebView; production-код не локализован как причина. Повторный запуск failed job начат, результат нужно проверить.
+- После добавления паспорта и коррекции iOS touch icon созданы новые commits на рабочей ветке; workflows #213–#215 запущены. Их результат следует проверить по самому свежему run, а не считать завершённым заранее.
 - Предыдущий отчёт WebView: `docs/REPORT_Vkus_Marketplace_WebView_2026-11-23.md`.
 - Предыдущие визуальные/адаптивные отчёты: `docs/REPORT_Vkus_Marketplace_Visual_2026-11-22.md`, `docs/REPORT_Vkus_Marketplace_Responsive_2026-11-22.md`.
 
@@ -70,7 +72,7 @@ Marketplace не является глобальным поисковым кон
 ## 6. Следующие задачи — порядок работы
 
 1. Дождаться результата повторного Marketplace WebView smoke для workflow #212; если ошибка повторится, локализовать её по логу и исправлять минимально затронутый слой.
-2. Убрать неоднозначность с дублирующимися `apple-touch-icon` ссылками в HTML, оставив отдельный PNG для iOS и обычную favicon отдельно.
+2. Проверить, что последний PWA static job подтверждает единственную ссылку на PNG apple-touch-icon (дубликат уже удалён).
 3. Провести review browser API и desktop RPC на совпадение контракта, в особенности регион/город, роли, владельца объявления и отправителя отклика.
 4. Создать отдельную тестовую учётную запись только после согласования с владельцем; провести живой authenticated CRUD/RLS сценарий, включая запрет изменения чужих объявлений и откликов.
 5. Включить Leaked Password Protection и проверить email confirmation + redirect URLs в Supabase Auth.

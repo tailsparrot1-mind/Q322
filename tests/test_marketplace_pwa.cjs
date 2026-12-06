@@ -161,6 +161,15 @@ test("Marketplace role gate keeps the supplied artwork and accessible role hotsp
 });
 
 
+test("role selection and login use a dark opaque Marketplace backdrop", () => {
+  const roleCss = fs.readFileSync("vkus/assets/marketplace_web/role-gate.css", "utf8");
+  const stylesCss = fs.readFileSync("vkus/assets/marketplace_web/styles.css", "utf8");
+  assert.match(roleCss, /\.gate-backdrop\s*\{[^}]*background:rgba\(1,4,14,\.94\)/s);
+  assert.match(roleCss, /\.gate-backdrop\s*\{[^}]*backdrop-filter:blur\(14px\)/s);
+  assert.match(stylesCss, /\.gate-backdrop,\.modal-backdrop\s*\{[^}]*background:rgba\(1,4,14,\.94\)/s);
+  assert.match(stylesCss, /\.gate-backdrop,\.modal-backdrop\s*\{[^}]*backdrop-filter:blur\(14px\)/s);
+});
+
 test("PWA provides a PNG home-screen icon for iOS Safari", () => {
   const html = fs.readFileSync("vkus/assets/marketplace_web/index.html", "utf8");
   const manifest = fs.readFileSync("vkus/assets/marketplace_web/manifest.webmanifest", "utf8");

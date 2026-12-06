@@ -92,3 +92,10 @@ Marketplace не является глобальным поисковым кон
 - Исправление внесено коммитом `8fa3ea372354d0c02093c3a90a38e774e41c0b58`.
 - Workflow #216: [47672971596](https://github.com/tailsparrot1-mind/Q322/actions/runs/47672971596) — все 4 job прошли: compile, PWA static/browser transport + live read-only Supabase checks, Marketplace WebView smoke и License Store WebView smoke. Smoke report: `PASS: Vkus Marketplace rendered and interacted inside the embedded WebView.`
 - Визуально просмотрены артефакты smoke: role gate и доска на 1366×768; карточка теперь показывает `Оренбургская область · Оренбург`. Скриншоты: [workflow artifacts](https://github.com/tailsparrot1-mind/Q322/actions/runs/47672971596/artifacts/15997193187). Проверка остаётся тестовой WebView-сборкой, не заменяет живую регистрацию/CRUD и проверку на телефонах.
+
+## 9. Журнал разработки — 06.12.2026 (сортировка)
+
+- Вместо неработающей кнопки «Сначала новые» добавлено переключение трёх режимов: новые, старые, объявления с указанной ценой сначала.
+- Сравнение денежных сумм между RUB/EUR/USD намеренно не выполняется: без конвертации валют такая сортировка вводила бы пользователя в заблуждение. В режиме «С ценой сначала» объявления с ценой выводятся выше объявлений без цены, внутри групп сохраняется порядок по дате.
+- Регрессионный тест сначала завершился ожидаемым падением (отсутствовала функция сортировки), затем после реализации прошёл.
+- Реализация: `41554f952a84c36833a247c431bf4c31df390442`. Workflow #219: [47673496663](https://github.com/tailsparrot1-mind/Q322/actions/runs/47673496663). Compile и PWA static/browser transport + live read-only Supabase checks прошли; два WebView smoke job ещё выполняются на момент записи.

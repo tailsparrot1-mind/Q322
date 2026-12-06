@@ -197,7 +197,26 @@ try:
         if connection_ready:
             break
         pump(app.root, 0.1)
-    assert connection_ready is True, "Initial Marketplace bootstrap RPC did not complete"
+    if connection_ready is not True:
+        diagnostics = js(web, app.root, """JSON.stringify({
+          url: location.href,
+          readyState: document.readyState,
+          bridgePresent: !!window.tkwry,
+          invokeType: typeof (window.tkwry && window.tkwry.invoke),
+          callType: typeof (window.tkwry && window.tkwry.call),
+          connectionState: document.getElementById('connectionState').textContent,
+          backendState: document.getElementById('backendState').textContent,
+          backendDot: document.getElementById('backendStatusDot').className,
+          toast: document.getElementById('toast').textContent,
+          cards: document.querySelectorAll('.listing-card').length
+        })""")
+        raise AssertionError(
+            "Initial Marketplace bootstrap RPC did not complete; "
+            f"diagnostics={diagnostics}; rpc_errors={getattr(page, '_marketplace_rpc_errors', [])}; "
+            f"web_url={getattr(web, 'url', None)!r}; "
+            f"creation_failed={getattr(web, 'creation_failed', None)!r}; "
+            f"last_eval_error={getattr(web, 'last_eval_error', None)!r}"
+        )
     startup_toast = js(web, app.root, "document.getElementById('toast').textContent.trim()")
     connection_label = js(web, app.root, "document.getElementById('connectionState').textContent.trim()")
     backend_label = js(web, app.root, "document.getElementById('backendState').textContent.trim()")

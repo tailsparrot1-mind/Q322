@@ -75,7 +75,7 @@ class SmokeMarketplaceClient:
 
     def create_listing(self, payload):
         row = dict(payload, id="smoke-created", owner_id="smoke-user",
-                   status="Активно", created_at="2026-11-23T00:00:00")
+                   status="Активно", created_at="2026-11-24T00:00:00")
         self.rows.insert(0, row)
         return row
 
@@ -395,6 +395,24 @@ try:
         "Published listing should appear alongside the existing listing"
     )
 
+    # The sort control must reorder actual cards, not only change its label.
+    newest_title = js(web, app.root,
+        "document.querySelector('.listing-card .card-title').textContent")
+    assert newest_title == "Smoke: тестовая публикация", (
+        f"Newest listing should be first by default, got {newest_title!r}"
+    )
+    js(web, app.root, "document.getElementById('sortButton').click(); 'sorted-oldest'")
+    oldest_title = js(web, app.root,
+        "document.querySelector('.listing-card .card-title').textContent")
+    assert oldest_title == "Нужен мастер для ремонта квартиры", (
+        f"Oldest listing should be first after toggling sort, got {oldest_title!r}"
+    )
+    sort_label = js(web, app.root,
+        "document.getElementById('sortButton').textContent.trim()")
+    assert "Сначала старые" in sort_label, (
+        f"Sort button should expose its current direction, got {sort_label!r}"
+    )
+
     report = {
         "result": "PASS",
         "renderer": "tkwry WebView / local HTML CSS JS",
@@ -410,6 +428,7 @@ try:
             "category, type and city filters changed the result set",
             "filter reset restored the listing",
             "listing publication completed through HTML-to-Python RPC",
+            "sort button toggles real card order newest-first / oldest-first",
             "responsive layout at 1920x1080 and 1366x768",
         ],
         "screenshots": [

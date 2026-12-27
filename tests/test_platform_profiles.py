@@ -6,6 +6,7 @@ from vkus.platform_profiles import (
     PlatformProfile,
     avito_search_url,
     classify_demand_signal,
+    diagnose_avito_access,
 )
 
 
@@ -30,6 +31,21 @@ class PlatformProfileTests(unittest.TestCase):
         self.assertEqual(classify_demand_signal("Ищу мастера по ремонту"), "possible_demand")
         self.assertEqual(classify_demand_signal("Предлагаю услуги ремонта"), "likely_offer")
         self.assertEqual(classify_demand_signal("Ремонт квартир качественно"), "manual_review")
+
+    def test_ip_restriction_is_not_misreported_as_login_problem(self):
+        self.assertEqual(
+            diagnose_avito_access("Доступ ограничен: проблема с IP", ""),
+            "ip_restriction",
+        )
+
+    def test_security_check_is_distinct_from_ip_restriction(self):
+        self.assertEqual(
+            diagnose_avito_access("Проверка безопасности", ""),
+            "security_check",
+        )
+
+    def test_normal_search_page_has_no_access_error(self):
+        self.assertIsNone(diagnose_avito_access("Ремонт в Оренбурге", "Результаты поиска"))
 
     def test_non_avito_cannot_run_avito_search(self):
         with self.assertRaises(ValueError):

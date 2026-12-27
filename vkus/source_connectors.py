@@ -74,7 +74,14 @@ class PublicSearchConnector:
             return {"source": source, "status": "error", "detail": "Пустой поисковый запрос", "items": []}
 
         domains = SOURCE_DOMAINS.get(source, ())
-        terms = query + ((" " + city) if city and city not in ("Все города", "Вся страна") else "")
+        # Search for the niche together with explicit buying/need language,
+        # rather than returning only businesses that advertise the same niche.
+        intent_query = (
+            '("' + query + '" OR "ищу ' + query + '" OR "нужен ' + query +
+            '" OR "посоветуйте ' + query + '" OR "кто может ' + query +
+            '" OR "где заказать ' + query + '")'
+        )
+        terms = intent_query + ((" " + city) if city and city not in ("Все города", "Вся страна") else "")
         terms += SOURCE_TERMS.get(source, "")
         if domains:
             site_clause = " OR ".join("site:" + d for d in domains)

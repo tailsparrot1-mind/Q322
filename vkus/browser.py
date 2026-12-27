@@ -188,7 +188,8 @@ class BrowserManager:
         city = (city or '').strip()
         region = (region or '').strip()
         mode = (mode or 'posts').strip().lower()
-        requested_limit = max(0, int(limit or 0))
+        # Keep browser work bounded: zero/unspecified means one compact result batch, not an endless scan.
+        requested_limit = max(1, min(100, int(limit or 40)))
         year = str(year or 'Все годы').strip()
         month = str(month or 'Все месяцы').strip()
         selected_year = int(year) if year.isdigit() else None
@@ -213,22 +214,12 @@ class BrowserManager:
             terms = f'{terms} {region}'
         encoded = quote_plus(terms)
 
-        # VK has changed the search UI more than once.  For comments we first
-        # try the dedicated comments feed, then the generic search page with
-        # type:reply, and only then the statuses route.  We keep all three
-        # because one may render a result shell while another renders the
-        # actual comment nodes needed by Selenium.
-        if mode == 'comments':
-            routes = [
-                'https://vk.ru/feed?section=comments&q=' + encoded,
-                'https://vk.ru/feed?q=' + encoded + '&section=search',
-                'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded,
-            ]
-        else:
-            routes = [
-                'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded,
-                'https://vk.ru/feed?q=' + encoded + '&section=search',
-            ]
+        # Use VK's query search results, never the personalized news feed.
+        # Comments are a result type within the same search query (type:reply),
+        # not a reason to walk the user's subscriptions or global feed.
+        routes = [
+            'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded,
+        ]
 
         last_error = None
         for route_index, url in enumerate(routes):
@@ -246,8 +237,10 @@ class BrowserManager:
                 stable_rounds = 0
                 previous_count = -1
                 started = time.monotonic()
-                max_seconds = 65 if mode == 'comments' else 45
-                max_rounds = 80 if mode == 'comments' else 55
+                # Read only the first native VK search result batch.
+                # Never auto-scroll through an unbounded stream of posts/comments.
+                max_seconds = 12
+                max_rounds = 1
 
                 for round_no in range(max_rounds):
                     if time.monotonic() - started > max_seconds:
@@ -573,18 +566,8 @@ class BrowserManager:
                         break
                     stable_rounds = stable_rounds + 1 if count == previous_count else 0
                     previous_count = count
-                    scroll_state = driver.execute_script(r"""
-                        const step=Math.max(900,Math.floor(window.innerHeight*.9)),before=window.scrollY;
-                        window.scrollBy(0,step); let internal=0;
-                        for(const sel of ['[role="main"]','main','[data-qa-type="main"]','[class*="scroll"]']){
-                            let els=[]; try{els=Array.from(document.querySelectorAll(sel)).slice(0,12)}catch(_){continue}
-                            for(const el of els){try{if(el.scrollHeight>el.clientHeight+120){const old=el.scrollTop;el.scrollTop=Math.min(el.scrollTop+step,el.scrollHeight);internal+=Math.abs(el.scrollTop-old)}}catch(_){}}
-                        }
-                        return {moved:Math.abs(window.scrollY-before),internal};
-                    """) or {}
-                    time.sleep(.5)
-                    if stable_rounds >= 7 and not scroll_state.get('moved') and not scroll_state.get('internal'):
-                        break
+                    # One bounded DOM extraction is enough for this request.
+                    break
 
                 raw = list(collected.values())
                 if mode == 'comments':

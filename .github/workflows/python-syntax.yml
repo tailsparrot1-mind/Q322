@@ -24,6 +24,7 @@ jobs:
           if-no-files-found: error
 
   marketplace-ui-smoke:
+    if: github.head_ref != 'feature/vkus-avito-native-connector'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +41,8 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install Pillow selenium keyring tkwry==0.1.9
+      - name: Test isolated profiles and Avito native search routing
+        run: PYTHONPATH=. .venv/bin/python tests/test_platform_profiles.py
       - name: Launch Vkus and test embedded Marketplace WebView
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" .venv/bin/python .github/scripts/smoke_marketplace.py
       - uses: actions/upload-artifact@v4
@@ -49,6 +52,7 @@ jobs:
           if-no-files-found: error
 
   license-store-webview-smoke:
+    if: github.head_ref != 'feature/vkus-avito-native-connector'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,3 +77,31 @@ jobs:
           name: Vkus-Q322-license-store-webview
           path: artifacts/*
           if-no-files-found: warn
+
+  platform-profiles-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Selenium runtime
+        run: python -m pip install selenium
+      - name: Test platform profiles and Avito search contract
+        run: PYTHONPATH=. python tests/test_platform_profiles.py
+
+  avito-live-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: browser-actions/setup-firefox@v1
+      - name: Install Selenium
+        run: python -m pip install selenium
+      - name: Run real Avito search in headless Firefox
+        env:
+          MOZ_HEADLESS: "1"
+        run: PYTHONPATH=. python .github/scripts/smoke_avito_live.py

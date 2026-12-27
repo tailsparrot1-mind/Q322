@@ -114,6 +114,7 @@ class VkusApp:
         self.settings = load_settings()
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
+        self.platform_profile_manager = None
         self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
         self.status = {c.key: None for c in self.checks}
@@ -612,51 +613,188 @@ class VkusApp:
             return
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
-    def _exchange_find(self, all_sources=False):
-        """Prepare an audience-search request for selected sources or all sources.
+    def _ensure_platform_profile_manager(self):
+        if self.platform_profile_manager is None:
+            from .platform_profiles import PlatformProfileManager
+            self.platform_profile_manager = PlatformProfileManager(self.logger)
+        return self.platform_profile_manager
 
-        This stores a structured request for future connector integration. It does
-        not claim to collect live results while external connectors are unavailable.
-        """
+    def _open_avito_profile(self):
+        """Open Avito in its own persistent Firefox profile; VK session is untouched."""
+        def worker():
+            try:
+                result = self._ensure_platform_profile_manager().open_profile("Avito")
+                message = result.get("message", "Отдельный профиль Avito открыт.")
+                self.root.after(0, lambda: messagebox.showinfo(
+                    "Vkus — Avito", message, parent=self.exchange_window))
+            except Exception as exc:
+                detail = str(exc)
+                self.root.after(0, lambda: messagebox.showerror(
+                    "Vkus — Avito", detail, parent=self.exchange_window))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _exchange_run_avito_search(self, request):
+        """Run Avito-native Selenium search and render real listing cards."""
+        win = tk.Toplevel(self.root)
+        win.title("Vkus — результаты Avito")
+        win.configure(bg="#07122a")
+        win.geometry("900x660")
+        win.minsize(680, 440)
+        win.transient(self.root)
+
+        header = tk.Frame(win, bg="#091a39")
+        header.pack(fill="x", padx=12, pady=(12, 8))
+        tk.Label(header, text="ПОИСК НЕПОСРЕДСТВЕННО НА AVITO.RU",
+                 bg="#091a39", fg="#ffad63",
+                 font=("DejaVu Sans", 12, "bold")).pack(anchor="w", padx=12, pady=(9, 3))
+        status = tk.Label(header, text="Запускаю отдельный профиль Firefox и собираю карточки…",
+                          bg="#091a39", fg="#d9e7ff", font=("DejaVu Sans", 9))
+        status.pack(anchor="w", padx=12, pady=(0, 9))
+
+        unavailable_sources = request.get("unavailable_sources", [])
+        scope_note = (
+            " Сейчас работает только Avito; не подключены: "
+            + ", ".join(unavailable_sources) + "."
+            if unavailable_sources else
+            " Сейчас работает только нативный поиск Avito."
+        )
+        tk.Label(win,
+                 text=("Запрос и город передаются в поиск Avito. Фильтры радиуса и периода "
+                       "пока не поддерживаются адаптером и не применяются." + scope_note),
+                 bg="#07122a", fg="#f0bd6c", justify="left",
+                 wraplength=840, font=("DejaVu Sans", 8)).pack(fill="x", padx=18, pady=(0, 8))
+
+        body = tk.Frame(win, bg="#07122a")
+        body.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        canvas = tk.Canvas(body, bg="#07122a", highlightthickness=0, bd=0)
+        scrollbar = ttk.Scrollbar(body, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        rows = tk.Frame(canvas, bg="#07122a")
+        window_id = canvas.create_window((0, 0), window=rows, anchor="nw")
+        rows.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window_id, width=e.width))
+
+        def open_listing(url):
+            def task():
+                try:
+                    self._ensure_platform_profile_manager().get("Avito").navigate(url, timeout=35)
+                except Exception as exc:
+                    detail = str(exc)
+                    self.root.after(0, lambda: messagebox.showerror("Avito", detail, parent=win))
+            threading.Thread(target=task, daemon=True).start()
+
+        def render(result=None, error=""):
+            for child in rows.winfo_children():
+                child.destroy()
+            if error:
+                status.configure(text="Ошибка Avito: " + error, fg="#ff91a7")
+                return
+            result = result or {}
+            items = result.get("results", [])
+            status.configure(
+                text=f"Получено карточек: {len(items)} · {request.get('city') or 'вся Россия'}",
+                fg="#5fe6c1" if items else "#f0bd6c")
+            if not items:
+                tk.Label(rows, text=result.get("message", "В выдаче нет карточек."),
+                         bg="#0b1b3a", fg="#c7d7f4", wraplength=780,
+                         justify="left", font=("DejaVu Sans", 10)).pack(
+                             fill="x", padx=8, pady=8, ipady=18)
+                if result.get("blocked") or result.get("blocked_reason"):
+                    tk.Button(
+                        rows,
+                        text="Открыть отдельный профиль Firefox Avito",
+                        command=self._open_avito_profile,
+                        bg="#8b4a1d", fg="white", activebackground="#b96325",
+                        relief="flat", bd=0, padx=14, pady=8,
+                        font=("DejaVu Sans", 9, "bold"),
+                    ).pack(anchor="w", padx=8, pady=(0, 10))
+                return
+            for index, item in enumerate(items, 1):
+                card = tk.Frame(rows, bg="#0c1d3d", highlightbackground="#274a80",
+                                highlightthickness=1)
+                card.pack(fill="x", padx=6, pady=5)
+                tk.Label(card, text=f"{index}. {item.get('title') or 'Без заголовка'}",
+                         bg="#0c1d3d", fg="#f2f6ff", anchor="w", justify="left",
+                         wraplength=760, font=("DejaVu Sans", 10, "bold")).pack(
+                             fill="x", padx=12, pady=(9, 4))
+                signal = item.get("intent_signal", "manual_review")
+                signal_label = {
+                    "possible_demand": "Возможный сигнал спроса — проверить",
+                    "likely_offer": "Похоже на предложение услуги",
+                    "manual_review": "Намерение не определено — проверить вручную",
+                }.get(signal, "Проверить вручную")
+                tk.Label(card, text=signal_label, bg="#0c1d3d",
+                         fg="#6fe3c1" if signal == "possible_demand" else "#f0bd6c",
+                         anchor="w", font=("DejaVu Sans", 8, "bold")).pack(
+                             fill="x", padx=12, pady=(0, 4))
+                tk.Label(card, text=(item.get("preview") or "")[:900],
+                         bg="#0c1d3d", fg="#a9bee3", anchor="w", justify="left",
+                         wraplength=760, font=("DejaVu Sans", 8)).pack(
+                             fill="x", padx=12, pady=(0, 6))
+                tk.Button(card, text="Открыть объявление на Avito",
+                          command=lambda url=item.get("url", ""): open_listing(url),
+                          bg="#8b4a1d", fg="white", activebackground="#b96325",
+                          relief="flat", bd=0, padx=12, pady=6,
+                          font=("DejaVu Sans", 8, "bold")).pack(anchor="e", padx=12, pady=(0, 9))
+
+        def worker():
+            try:
+                result = self._ensure_platform_profile_manager().search_avito(
+                    request.get("query", ""), request.get("city", ""), limit=50)
+                self.root.after(0, lambda value=result: render(value))
+            except Exception as exc:
+                detail = str(exc)
+                self.root.after(0, lambda value=detail: render(error=value))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _exchange_find(self, all_sources=False):
+        """Dispatch selected sources to implemented native connectors only."""
         query = self.exchange_query_var.get().strip()
-        placeholder = getattr(self, 'exchange_query_placeholder', '')
+        placeholder = getattr(self, "exchange_query_placeholder", "")
         if not query or query == placeholder:
-            messagebox.showwarning('Vkus — поиск ЦА',
-                'Укажите нишу, для которой нужно найти целевую аудиторию. Например: «цветочный магазин».',
+            messagebox.showwarning(
+                "Vkus — поиск ЦА",
+                "Укажите поисковый запрос.",
                 parent=self.exchange_window)
             return
-        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
-        selected = set(getattr(self, 'exchange_sources_selected', set()))
+
+        source_order = ("VK", "Telegram", "Avito", "YouDo", "Профи.ру", "Форумы")
+        selected = set(getattr(self, "exchange_sources_selected", set()))
         if all_sources:
-            sources = list(source_order)
-            scope = 'all'
+            sources, scope = list(source_order), "all"
         else:
             if not selected:
-                messagebox.showwarning('Vkus — поиск ЦА',
-                    'Выберите хотя бы один источник или нажмите «Все источники».',
+                messagebox.showwarning(
+                    "Vkus — поиск ЦА",
+                    "Выберите хотя бы один источник или нажмите «Все источники».",
                     parent=self.exchange_window)
                 return
-            sources = [name for name in source_order if name in selected]
-            scope = 'selected'
-        selected_categories = sorted(getattr(self, 'exchange_categories_selected', set()))
+            sources, scope = [name for name in source_order if name in selected], "selected"
+
         request = {
-            'query': query,
-            'scope': scope,
-            'sources': sources,
-            'city': getattr(self, 'exchange_city', 'Оренбург'),
-            'radius': getattr(self, 'exchange_radius', '50 км'),
-            'period': getattr(self, 'exchange_period', 'За всё время'),
-            'category': getattr(self, 'exchange_category', 'Все категории'),
-            'audience_signals': selected_categories,
+            "query": query,
+            "scope": scope,
+            "sources": sources,
+            "city": getattr(self, "exchange_city", "Оренбург"),
+            "radius": getattr(self, "exchange_radius", "50 км"),
+            "period": getattr(self, "exchange_period", "За всё время"),
+            "category": getattr(self, "exchange_category", "Все категории"),
+            "audience_signals": sorted(getattr(self, "exchange_categories_selected", set())),
         }
         self.exchange_search_request = request
         self.exchange_search_scope = scope
-        messagebox.showinfo('Vkus — поиск целевой аудитории',
-            'Ниша: ' + query + '\nРежим: ' + ('все источники одновременно' if all_sources else 'только выбранные источники') +
-            '\nИсточники: ' + ', '.join(sources) +
-            '\nГород: ' + request['city'] + ' · ' + request['radius'] +
-            '\nПериод: ' + request['period'] +
-            '\n\nПараметры поиска подготовлены. Сбор реальных результатов начнётся после подключения поисковых коннекторов.',
+
+        if "Avito" in sources:
+            request["unavailable_sources"] = [name for name in sources if name != "Avito"]
+            self._exchange_run_avito_search(request)
+            return
+
+        messagebox.showinfo(
+            "Vkus — поиск",
+            "Сейчас реализован нативный коннектор Avito. Для выбранных источников "
+            "пока нет рабочего адаптера: " + ", ".join(sources) + ".",
             parent=self.exchange_window)
 
     def _show_about(self):

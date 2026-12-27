@@ -1,0 +1,44 @@
+"""Live, headless Firefox smoke test against the public Avito search page.
+
+This intentionally fails when Avito blocks automation or no real listing cards
+can be read. It never logs in or contacts advertisers.
+"""
+import json
+import sys
+
+from vkus.platform_profiles import PlatformProfileManager
+
+
+def main() -> int:
+    manager = PlatformProfileManager()
+    try:
+        result = manager.search_avito("ремонт", "Оренбург", limit=5)
+        summary = {
+            "platform": result.get("platform"),
+            "query": result.get("query"),
+            "city": result.get("city"),
+            "page_title": result.get("page_title"),
+            "search_url": result.get("search_url"),
+            "blocked": result.get("blocked"),
+            "count": result.get("count"),
+            "message": result.get("message"),
+            "sample": [
+                {"title": item.get("title"), "url": item.get("url")}
+                for item in result.get("results", [])[:5]
+            ],
+        }
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+        if result.get("blocked"):
+            print("FAIL: Avito presented an access check or restriction.", file=sys.stderr)
+            return 2
+        if not result.get("results"):
+            print("FAIL: Firefox opened Avito but no real listing cards were extracted.", file=sys.stderr)
+            return 3
+        print("PASS: Firefox extracted real Avito listing cards.")
+        return 0
+    finally:
+        manager.stop_all()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

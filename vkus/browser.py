@@ -838,9 +838,6 @@ class BrowserManager:
         month_names = {'январь':1,'февраль':2,'март':3,'апрель':4,'май':5,'июнь':6,'июль':7,'август':8,'сентябрь':9,'октябрь':10,'ноябрь':11,'декабрь':12}
         selected_year = int(year) if year.isdigit() else None
         selected_month = month_names.get(month.lower())
-        now_ts = time.time() * 1000.0
-        six_month_cutoff = now_ts - (183 * 24 * 60 * 60 * 1000)
-
         def date_ok(ts):
             if not ts:
                 return selected_year is None and selected_month is None
@@ -852,7 +849,7 @@ class BrowserManager:
                 return False
             if selected_month is not None and dt.month != selected_month:
                 return False
-            return ts >= six_month_cutoff
+            return True
 
         # First collect real wall URLs from the selected community page.
         self.navigate(community_url, timeout=15)
@@ -894,7 +891,7 @@ class BrowserManager:
         except Exception:
             pass
         started = time.monotonic()
-        for _ in range(24):
+        for _ in range(3):
             batch = driver.execute_script(r"""
                 const re=/\/wall(-?\d+)_([0-9]+)/i;
                 const clean=v=>{try{return new URL(v,location.href).href}catch(_){return String(v||'')}};
@@ -914,7 +911,7 @@ class BrowserManager:
                         continue
                 if u not in seen_posts:
                     seen_posts.add(u); post_urls.append(u)
-            if len(post_urls) >= 30 or time.monotonic() - started > 35:
+            if len(post_urls) >= 8 or time.monotonic() - started > 12:
                 break
             driver.execute_script("window.scrollBy(0, Math.max(900, Math.floor(window.innerHeight*.9)));")
             time.sleep(.7)
@@ -951,21 +948,21 @@ class BrowserManager:
         seen = set()
         # Newest posts first as VK presents them. A targeted community scan is much
         # smaller than a global comment search and is therefore practical in Selenium.
-        for post_url in post_urls[:30]:
-            if time.monotonic() - started > 90:
+        for post_url in post_urls[:8]:
+            if time.monotonic() - started > 35:
                 break
             try:
                 self.navigate(post_url, timeout=12)
                 driver = self.get()
                 time.sleep(.6)
                 # Ask VK to reveal more comments where such controls are present.
-                for _ in range(5):
+                for _ in range(2):
                     clicked = driver.execute_script(r"""
                         let n=0;
                         for(const el of Array.from(document.querySelectorAll('button,a,[role="button"]'))){
                             try{
                                 const t=((el.innerText||'')+' '+(el.getAttribute('aria-label')||'')+' '+(el.getAttribute('title')||'')).replace(/\s+/g,' ').trim().toLowerCase();
-                                if(/показать (еще|ещё)|загрузить (еще|ещё)|все комментарии|комментарии|ответы|repl(?:y|ies)|comments|show more/i.test(t) && el.offsetParent){el.click();n++; if(n>=3) break;}
+                                if(/показать (еще|ещё)|загрузить (еще|ещё)|все комментарии|комментарии|ответы|repl(?:y|ies)|comments|show more/i.test(t) && el.offsetParent){el.click();n++; if(n>=1) break;}
                             }catch(_){ }
                         }
                         return n;

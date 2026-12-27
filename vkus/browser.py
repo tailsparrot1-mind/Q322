@@ -187,7 +187,7 @@ class BrowserManager:
         query = (query or '').strip()
         city = (city or '').strip()
         region = (region or '').strip()
-        mode = (mode or 'posts').strip().lower()
+        mode = (mode or 'all').strip().lower()
         # Keep browser work bounded: zero/unspecified means one compact result batch, not an endless scan.
         requested_limit = max(1, min(100, int(limit or 40)))
         year = str(year or 'Все годы').strip()
@@ -195,7 +195,7 @@ class BrowserManager:
         selected_year = int(year) if year.isdigit() else None
         month_names = {'январь': 1, 'февраль': 2, 'март': 3, 'апрель': 4, 'май': 5, 'июнь': 6, 'июль': 7, 'август': 8, 'сентябрь': 9, 'октябрь': 10, 'ноябрь': 11, 'декабрь': 12}
         selected_month = month_names.get(month.lower())
-        if mode not in ('posts', 'comments'):
+        if mode not in ('posts', 'comments', 'all'):
             raise ValueError('Неизвестный режим поиска VK')
         if not query and city and city not in ('Все города', 'Все'):
             query = city
@@ -206,8 +206,6 @@ class BrowserManager:
                 raise RuntimeError('VK не авторизован. Войдите в VK в открывшемся Firefox и повторите поиск.')
 
         terms = query
-        if mode == 'comments' and not re.search(r'(^|\s)type:reply(?:\s|$)', terms, re.I):
-            terms = f'{terms} type:reply'
         if city and city not in ('Все города', 'Все') and city.lower() not in query.lower():
             terms = f'{terms} {city}'
         elif region and region != 'Все регионы' and region.lower() not in query.lower() and city in ('Все города', 'Все'):
@@ -217,14 +215,19 @@ class BrowserManager:
         # Use VK's query search results, never the personalized news feed.
         # Comments are a result type within the same search query (type:reply),
         # not a reason to walk the user's subscriptions or global feed.
+        reply_terms = quote_plus(terms + ' type:reply')
         routes = [
-            'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded,
+            ('posts', 'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded),
+            ('comments', 'https://vk.ru/search/statuses?c%5Bq%5D=' + reply_terms + '&q=' + reply_terms),
+        ] if mode == 'all' else [
+            (mode, 'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded + (' type:reply' if mode == 'comments' else '')),
         ]
 
         last_error = None
-        for route_index, url in enumerate(routes):
+        combined = {}
+        for route_index, (route_mode, url) in enumerate(routes):
             try:
-                self.logger.info('VK %s search route %s/%s: %s', mode, route_index + 1, len(routes), url)
+                self.logger.info('VK %s search route %s/%s: %s', route_mode, route_index + 1, len(routes), url)
                 self.navigate(url, timeout=15)
                 driver = self.get()
                 WebDriverWait(driver, 8, poll_frequency=.35).until(
@@ -544,7 +547,7 @@ class BrowserManager:
                             continue
                         if selected_month is not None and datetime.fromtimestamp(ts / 1000.0).month != selected_month:
                             continue
-                        if mode == 'comments' and (not ts or ts < six_month_cutoff):
+                        if route_mode == 'comments' and (not ts or ts < six_month_cutoff):
                             continue
                         filtered_items.append(item)
 
@@ -555,7 +558,7 @@ class BrowserManager:
                             continue
                         # Comment mode is deliberately strict: the returned text itself
                         # must contain the user's query. This blocks false post matches.
-                        if mode == 'comments' and query.lower() not in txt.lower():
+                        if route_mode == 'comments' and query.lower() not in txt.lower():
                             continue
                         key = u + '|' + txt[:300]
                         if key not in collected and len(collected) < requested_limit:
@@ -570,16 +573,23 @@ class BrowserManager:
                     break
 
                 raw = list(collected.values())
-                if mode == 'comments':
+                if route_mode == 'comments':
                     raw = [x for x in raw if x.get('kind') == 'comments' and x.get('comment_text') and query.lower() in str(x.get('comment_text')).lower()]
-                if raw:
-                    self.logger.info('VK %s search collected %s real results', mode, len(raw))
-                    return raw
-                last_error = RuntimeError('VK открыл поиск, но реальные ' + ('комментарии' if mode == 'comments' else 'записи') + ' не появились.')
-            except Exception as exc:
+                for item in raw:
+                    key = str(item.get('profile_url') or item.get('url') or '') + '|' + str(item.get('text') or item.get('comment_text') or '')[:220]
+                    if key not in combined and len(combined) < requested_limit:
+                        combined[key] = item
+                if len(combined) >= requested_limit:
+                    break
+                if not raw:
+                    last_error = RuntimeError('VK не вернул результаты этого типа.')            except Exception as exc:
                 last_error = exc
-                self.logger.warning('VK %s search route %s failed: %s', mode, route_index + 1, exc)
+                self.logger.warning('VK %s search route %s failed: %s', route_mode, route_index + 1, exc)
 
+        if combined:
+            result = list(combined.values())
+            self.logger.info('VK unified search collected %s real results', len(result))
+            return result
         raise RuntimeError(str(last_error or 'VK поиск не вернул результатов'))
 
     def search_communities(self, query, limit=15):

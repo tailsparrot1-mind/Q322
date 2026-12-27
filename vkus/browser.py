@@ -90,8 +90,10 @@ class BrowserManager:
         """Connect geckodriver to Firefox already listening on Marionette."""
         service = Service()
         service.service_args = ['--connect-existing', '--marionette-port', str(MARIONETTE_PORT)]
+        options = Options()
+        options.page_load_strategy = 'eager'
         self.logger.info('Connecting Selenium to existing Firefox on Marionette port %s', MARIONETTE_PORT)
-        self.driver = webdriver.Firefox(service=service)
+        self.driver = webdriver.Firefox(options=options, service=service)
         self._geckodriver = service
         self.session_number += 1
         self.driver.set_page_load_timeout(60)

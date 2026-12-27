@@ -43,12 +43,15 @@ class PublicSearchConnectorTests(TestCase):
         </channel></rss>""".encode("utf-8")
         mock_open.return_value = FakeResponse(rss)
         result = PublicSearchConnector(pause=0).search(
-            "Avito", "ремонт компьютеров", "Оренбург", "За всё время", 10)
+            "Avito", "ремонт компьютеров", "Оренбург", "За всё время", 10,
+            signals=["Потенциальные покупатели"])
         self.assertEqual(result["status"], "ok")
         self.assertEqual(len(result["items"]), 1)
         self.assertIn("avito.ru", result["items"][0]["url"])
         request_url = mock_open.call_args.args[0].full_url
-        self.assertIn('"ищу ремонт компьютеров"', unquote_plus(request_url))
+        decoded_query = unquote_plus(request_url)
+        self.assertIn('"ищу ремонт компьютеров"', decoded_query)
+        self.assertIn('"где купить"', decoded_query)
 
     @patch("vkus.source_connectors.time.sleep", return_value=None)
     @patch("vkus.source_connectors.urlopen")

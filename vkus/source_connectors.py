@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 import re
@@ -121,7 +121,8 @@ class PublicSearchConnector:
                     continue
                 # Strictly enforce the source domain even if the search engine
                 # returns an unrelated result for a broad query.
-                if domains and not any(d in (link.split("/")[2].lower()) for d in domains):
+                host = (urlparse(link).hostname or "").lower()
+                if domains and not any(host == d or host.endswith("." + d) for d in domains):
                     continue
                 items.append({
                     "source": source, "title": title, "url": link,

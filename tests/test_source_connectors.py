@@ -64,6 +64,28 @@ class PublicSearchConnectorTests(TestCase):
         self.assertEqual(result["status"], "empty")
         self.assertEqual(result["items"], [])
 
+    @patch("vkus.source_connectors.time.sleep", return_value=None)
+    @patch("vkus.source_connectors.urlopen")
+    def test_forum_source_rejects_non_forum_pages(self, mock_open, _sleep):
+        rss = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item><title>Forum topic</title>
+            <link>https://forum.example.org/topic/123</link>
+            <description>Обсуждение</description>
+            <pubDate>Sun, 27 Dec 2026 08:00:00 GMT</pubDate>
+          </item>
+          <item><title>Ordinary article</title>
+            <link>https://example.org/article/123</link>
+            <description>Не форум</description>
+            <pubDate>Sun, 27 Dec 2026 08:00:00 GMT</pubDate>
+          </item>
+        </channel></rss>""".encode("utf-8")
+        mock_open.return_value = FakeResponse(rss)
+        result = PublicSearchConnector(pause=0).search(
+            "Форумы", "ремонт компьютеров", "Оренбург", "За всё время", 10)
+        self.assertEqual(len(result["items"]), 1)
+        self.assertIn("/topic/", result["items"][0]["url"])
+
 
 if __name__ == "__main__":
     import unittest

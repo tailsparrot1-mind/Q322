@@ -432,8 +432,6 @@ class BrowserManager:
                                     // Never fall back to a post merely because its post text
                                     // contains the query.
                                     if (!isComment) continue;
-                                } else if (isComment) {
-                                    continue;
                                 }
 
                                 const key = absolute.split('#')[0];

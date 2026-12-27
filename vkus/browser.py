@@ -527,7 +527,7 @@ class BrowserManager:
                             url: location.href,
                             height: Math.max(document.documentElement.scrollHeight || 0, document.body.scrollHeight || 0)
                         };
-                    """, mode, query) or {}
+                    """, route_mode, query) or {}
 
                     # Apply the selected year to both modes. In COMMENTS mode
                     # keep only comments from the last six months and reject

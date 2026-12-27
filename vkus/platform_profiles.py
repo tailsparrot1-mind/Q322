@@ -173,22 +173,46 @@ class PlatformProfile:
                 )
             except TimeoutException:
                 pass
+            # Avito has changed card markup more than once. Try the stable
+            # item marker first, then the title marker's nearest listing card.
             cards = driver.find_elements(By.CSS_SELECTOR, '[data-marker="item"]')
+            if not cards:
+                title_nodes = driver.find_elements(By.CSS_SELECTOR, 'a[data-marker="item-title"]')
+                cards = []
+                for node in title_nodes:
+                    try:
+                        card = node.find_element(By.XPATH, './ancestor::*[@data-marker="item"][1]')
+                    except WebDriverException:
+                        card = None
+                    if card is not None and card not in cards:
+                        cards.append(card)
+
             results = []
             seen = set()
-            for card in cards[:max(1, min(int(limit), 100))]:
+            cap = max(1, min(int(limit), 100))
+            for card in cards[:cap]:
                 try:
-                    anchors = card.find_elements(By.CSS_SELECTOR, 'a[data-marker="item-title"], a[href*="_"]')
-                    anchor = next((item for item in anchors if item.text.strip()), None)
+                    anchors = card.find_elements(
+                        By.CSS_SELECTOR,
+                        'a[data-marker="item-title"], a[href*="/"][data-marker]'
+                    )
+                    if not anchors:
+                        anchors = card.find_elements(By.CSS_SELECTOR, 'a[href]')
+                    anchor = next((
+                        item for item in anchors
+                        if (item.text or "").strip()
+                        and "avito.ru" in (item.get_attribute("href") or "")
+                        and "/items/" in (item.get_attribute("href") or "")
+                    ), None)
                     if anchor is None:
                         continue
-                    href = anchor.get_attribute("href") or ""
-                    title = anchor.text.strip()
+                    href = (anchor.get_attribute("href") or "").split("?")[0]
+                    title = (anchor.text or "").strip()
                     if not href or not title or href in seen:
                         continue
                     seen.add(href)
                     try:
-                        preview = card.text.strip()
+                        preview = (card.text or "").strip()
                     except WebDriverException:
                         preview = title
                     results.append({
@@ -201,6 +225,23 @@ class PlatformProfile:
                     })
                 except WebDriverException:
                     continue
+            page_title = ""
+            try:
+                page_title = driver.title or ""
+            except WebDriverException:
+                pass
+            page_text = ""
+            try:
+                page_text = driver.find_element(By.TAG_NAME, "body").text[:1800].casefold()
+            except WebDriverException:
+                pass
+            blocked = any(term in (page_title + " " + page_text).casefold()
+                          for term in ("доступ ограничен", "подозрительная активность",
+                                       "captcha", "проверка безопасности"))
+            message = ("Карточки прочитаны из текущей выдачи Avito." if results else
+                       "Avito показал проверку доступа/ограничение; нужен обычный вход в профиле."
+                       if blocked else
+                       "Карточки объявлений не обнаружены. Возможны пустая выдача или изменение разметки сайта.")
             return {
                 "platform": "Avito",
                 "query": query,
@@ -208,8 +249,9 @@ class PlatformProfile:
                 "search_url": current,
                 "results": results,
                 "count": len(results),
-                "message": "Карточки прочитаны из текущей выдачи Avito." if results else
-                           "Карточки объявлений не обнаружены. Возможны пустая выдача, блокировка или изменение разметки сайта.",
+                "blocked": blocked,
+                "page_title": page_title,
+                "message": message,
             }
 
     def stop(self):

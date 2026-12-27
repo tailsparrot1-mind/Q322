@@ -117,7 +117,7 @@ class PublicSearchConnector:
                     continue
                 seen.add(link)
                 dt = _parse_date(pub_date)
-                if cutoff and dt and dt < cutoff:
+                if cutoff and (dt is None or dt < cutoff):
                     continue
                 # Strictly enforce the source domain even if the search engine
                 # returns an unrelated result for a broad query.

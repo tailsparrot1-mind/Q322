@@ -69,7 +69,7 @@ def diagnose_avito_access(page_title: str, page_text: str) -> str | None:
 
 def classify_avito_account(logged_in: bool, login_required: bool,
                            blocked_reason: str | None = None) -> str:
-    """Return connected, login_required, blocked, or unknown; unknown fails closed."""
+    """Describe the browser session without confusing login with public search access."""
     if blocked_reason:
         return "blocked"
     if logged_in:
@@ -77,6 +77,11 @@ def classify_avito_account(logged_in: bool, login_required: bool,
     if login_required:
         return "login_required"
     return "unknown"
+
+
+def avito_public_search_allowed(blocked_reason: str | None) -> bool:
+    """Public listing search does not require an Avito account; only access blocks stop it."""
+    return not bool(blocked_reason)
 
 
 
@@ -198,15 +203,16 @@ class PlatformProfile:
                                  for selector in login_markers)
             state = classify_avito_account(logged_in, login_required, blocked_reason)
             messages = {
-                "connected": "Аккаунт Avito доступен. Можно начинать поиск.",
-                "login_required": "Аккаунт Avito не авторизован. Войдите в открытом профиле Firefox; сбор не запущен.",
-                "blocked": "Avito ограничил доступ или запросил проверку безопасности. Сбор не запущен.",
-                "unknown": "Не удалось достоверно подтвердить авторизацию Avito. Сбор остановлен; проверьте профиль Firefox.",
+                "connected": "Аккаунт Avito доступен. Поиск объявлений разрешён.",
+                "login_required": "Аккаунт не авторизован. Публичный поиск объявлений доступен; вход нужен только для функций, закрытых Avito.",
+                "blocked": "Avito ограничил доступ или запросил проверку безопасности. Сбор остановлен.",
+                "unknown": "Статус аккаунта не определён. Публичный поиск объявлений можно попробовать без авторизации.",
             }
             return {
                 "platform": "Avito",
                 "account_state": state,
                 "connected": state == "connected",
+                "public_search_available": avito_public_search_allowed(blocked_reason),
                 "blocked_reason": blocked_reason,
                 "url": current,
                 "message": messages[state],
@@ -220,7 +226,7 @@ class PlatformProfile:
             if not query:
                 raise ValueError("Введите поисковый запрос.")
             account = self.check_avito_account()
-            if not account["connected"]:
+            if not account["public_search_available"]:
                 return {
                     "platform": "Avito",
                     "query": query,
@@ -228,7 +234,7 @@ class PlatformProfile:
                     "search_url": account.get("url", ""),
                     "results": [],
                     "count": 0,
-                    "blocked": account["account_state"] == "blocked",
+                    "blocked": True,
                     "blocked_reason": account.get("blocked_reason"),
                     "account_state": account["account_state"],
                     "message": account["message"],
@@ -327,6 +333,7 @@ class PlatformProfile:
                 "count": len(results),
                 "blocked": blocked,
                 "blocked_reason": blocked_reason,
+                "account_state": account["account_state"],
                 "page_title": page_title,
                 "message": message,
             }

@@ -1,0 +1,40 @@
+import unittest
+from urllib.parse import parse_qs, urlparse
+
+from vkus.platform_profiles import (
+    PLATFORMS,
+    PlatformProfile,
+    avito_search_url,
+    classify_demand_signal,
+)
+
+
+class PlatformProfileTests(unittest.TestCase):
+    def test_profiles_are_isolated_from_each_other(self):
+        profiles = [PlatformProfile(name) for name in PLATFORMS]
+        self.assertEqual(len({profile.profile_dir for profile in profiles}), len(profiles))
+        self.assertEqual(len({profile.port for profile in profiles}), len(profiles))
+        self.assertTrue(all(".vkus" in str(profile.profile_dir) for profile in profiles))
+
+    def test_avito_search_uses_native_site_and_city(self):
+        parsed = urlparse(avito_search_url("ищу мастера", "Оренбург"))
+        self.assertEqual(parsed.netloc, "www.avito.ru")
+        self.assertEqual(parsed.path, "/orenburg")
+        self.assertEqual(parse_qs(parsed.query)["q"], ["ищу мастера"])
+
+    def test_unknown_city_uses_all_russia(self):
+        parsed = urlparse(avito_search_url("ремонт", "Неизвестный город"))
+        self.assertEqual(parsed.path, "/rossiya")
+
+    def test_demand_classification_is_only_a_lexical_hint(self):
+        self.assertEqual(classify_demand_signal("Ищу мастера по ремонту"), "possible_demand")
+        self.assertEqual(classify_demand_signal("Предлагаю услуги ремонта"), "likely_offer")
+        self.assertEqual(classify_demand_signal("Ремонт квартир качественно"), "manual_review")
+
+    def test_non_avito_cannot_run_avito_search(self):
+        with self.assertRaises(ValueError):
+            PlatformProfile("Профи.ру").search_avito("ремонт")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -547,7 +547,7 @@ class VkusApp:
                 'Здесь будут настраиваться параметры анализа целевой аудитории: определение намерения, подбор ниши, оценка спроса и уведомления о новых находках. Настройки подключаются вместе с поисковыми модулями.', parent=self.exchange_window); return
 
     def _exchange_show_more_sources(self):
-        """Show five bundled additional-source tiles without implying live integrations."""
+        """Show additional sources and distinguish indexed discovery from direct integrations."""
         win = tk.Toplevel(self.root)
         win.title('Vkus — дополнительные источники')
         win.configure(bg='#07112b')
@@ -567,7 +567,7 @@ class VkusApp:
                  font=('DejaVu Sans', 9)).pack(anchor='w', padx=22, pady=(0, 14))
         grid = tk.Frame(shell, bg='#091735'); grid.pack(fill='x', padx=18)
         entries = [('Яндекс','yandex','#ff626c','Скоро'),('Google','google','#69a5ff','Скоро'),
-                   ('Одноклассники','odnoklassniki','#ff9b39','Скоро'),('Юла','yula','#bd91ff','Скоро'),
+                   ('Одноклассники','odnoklassniki','#ff9b39','Индексный поиск'),('Юла','yula','#bd91ff','Индексный поиск'),
                    ('Ещё одна площадка','in_development','#b7a4ef','В разработке')]
         for i,(title,asset,accent,status) in enumerate(entries):
             r,c=divmod(i,3)
@@ -583,7 +583,7 @@ class VkusApp:
             tk.Label(card,text=title,bg='#101f43',fg='#f1f4ff',font=('DejaVu Sans',10,'bold')).pack()
             tk.Label(card,text=status,bg='#101f43',fg=accent,font=('DejaVu Sans',8,'bold')).pack(pady=(2,0))
         grid.grid_columnconfigure((0,1,2),weight=1)
-        tk.Label(shell, text='Источники показаны в каталоге; реальные коннекторы ещё не подключены.',
+        tk.Label(shell, text='Одноклассники и Юла доступны в режиме «Все источники» через поиск публичного веб-индекса. Это не прямой вход в закрытые разделы площадок.',
                  bg='#091735',fg='#8197c5',font=('DejaVu Sans',8)).pack(anchor='w',padx=22,pady=(9,3))
         btn=tk.Button(shell,text='ЗАКРЫТЬ',command=win.destroy,bg='#4b1e91',fg='white',
                       activebackground='#7136c3',activeforeground='white',relief='flat',bd=0,

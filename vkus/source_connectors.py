@@ -1,184 +1,163 @@
-"""Public-web discovery connectors for Vkus Exchange.
+"""Public-web search connectors for Vkus audience discovery.
 
-These adapters search indexed public pages, not private account data. Each source
-has an isolated persistent Firefox profile so cookies/login state never bleed
-between platforms. Search results are always labelled as indexed-web discoveries.
+These connectors query an external search index with a strict site filter. They
+return only public, indexed pages; they do not impersonate a logged-in user or
+claim access to private platform areas.
 """
 from __future__ import annotations
 
-import logging
-import re
-import threading
-import time
-from dataclasses import asdict, dataclass
-from pathlib import Path
-from typing import Iterable
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote_plus, urlparse
+from urllib.request import Request, urlopen
+from xml.etree import ElementTree
+import re
+import time
 
-from selenium import webdriver
-from selenium.webdriver.firefox.options import Options
-from selenium.webdriver.support.ui import WebDriverWait
 
-ROOT = Path(__file__).resolve().parent.parent
-PROFILE_ROOT = Path.home() / ".vkus" / "source_profiles"
-_DRIVER_LOCK = threading.RLock()
-
-# Domains are intentionally narrow: a result must resolve to the requested
-# platform, rather than an unrelated page that happens to mention the query.
 SOURCE_DOMAINS = {
-    "Telegram": ("t.me", "telegram.me"),
+    "Telegram": ("t.me",),
     "Avito": ("avito.ru",),
+    "YouDo": ("youdo.com",),
+    "Профи.ру": ("profi.ru",),
     "Одноклассники": ("ok.ru",),
     "Юла": ("youla.ru",),
-    "YouDo": ("youdo.com", "youdo.ru"),
-    "Профи.ру": ("profi.ru",),
-    "Форумы": (),
-}
-SOURCE_ALIASES = {
-    "OK": "Одноклассники",
-    "Одноклассники": "Одноклассники",
-    "Юла": "Юла",
-    "Yula": "Юла",
-    "Telegram": "Telegram",
-    "Avito": "Avito",
-    "YouDo": "YouDo",
-    "Профи.ру": "Профи.ру",
-    "Форумы": "Форумы",
 }
 
+SOURCE_TERMS = {
+    "Telegram": " (ищу OR нужен OR посоветуйте OR подскажите OR кто может)",
+    "Avito": " (услуги OR заказ OR ищу OR требуется OR предложение)",
+    "YouDo": " (заказ OR задание OR исполнитель OR услуга)",
+    "Профи.ру": " (заказ OR специалист OR услуга OR клиент)",
+    "Одноклассники": " (ищу OR нужен OR посоветуйте OR подскажите)",
+    "Юла": " (услуги OR заказ OR ищу OR требуется)",
+    "Форумы": " форум (ищу OR нужен OR посоветуйте OR подскажите OR проблема)",
+}
 
-@dataclass
-class SourceResult:
-    source: str
-    title: str
-    url: str
-    snippet: str = ""
-    query: str = ""
-    method: str = "Bing index · public pages"
-
-    def to_dict(self):
-        return asdict(self)
+PERIOD_DAYS = {
+    "За сутки": 1,
+    "За 7 дней": 7,
+    "За 30 дней": 30,
+    "За 3 месяца": 92,
+}
 
 
-def _host_matches(url: str, domains: Iterable[str]) -> bool:
+def _clean(value: str) -> str:
+    return re.sub(r"\s+", " ", (value or "")).strip()
+
+
+def _parse_date(value: str):
+    if not value:
+        return None
     try:
-        host = (urlparse(url).hostname or "").lower().split(":")[0]
+        dt = parsedate_to_datetime(value)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
     except Exception:
-        return False
-    if not host or host.endswith(("bing.com", "microsoft.com")):
-        return False
-    domain_list = tuple(domains)
-    return not domain_list or any(host == d or host.endswith("." + d) for d in domain_list)
+        return None
 
 
-def _clean_text(value: str, limit: int = 500) -> str:
-    return re.sub(r"\\s+", " ", (value or "")).strip()[:limit]
+class PublicSearchConnector:
+    """Search public indexed pages for one source without changing VK's session."""
 
+    def __init__(self, timeout: int = 18, pause: float = 0.35):
+        self.timeout = max(5, min(int(timeout), 35))
+        self.pause = max(0.0, min(float(pause), 2.0))
 
-def build_search_url(source: str, query: str, city: str = "") -> str:
-    source = SOURCE_ALIASES.get(source, source)
-    if source not in SOURCE_DOMAINS:
-        raise ValueError(f"Источник не поддерживается: {source}")
-    terms = [query.strip()]
-    if city.strip() and city.strip().lower() not in ("все города", "все"):
-        terms.append(city.strip())
-    if source == "Форумы":
-        terms.append("форум обсуждение")
-    domains = SOURCE_DOMAINS[source]
-    site_filter = " OR ".join("site:" + d for d in domains)
-    search_terms = " ".join(terms)
-    if site_filter:
-        search_terms += " (" + site_filter + ")"
-    return "https://www.bing.com/search?q=" + quote_plus(search_terms)
+    def search(self, source: str, query: str, city: str = "",
+               period: str = "За всё время", limit: int = 15):
+        source = _clean(source)
+        query = _clean(query)
+        city = _clean(city)
+        if not query:
+            return {"source": source, "status": "error", "detail": "Пустой поисковый запрос", "items": []}
 
+        domains = SOURCE_DOMAINS.get(source, ())
+        terms = query + ((" " + city) if city and city not in ("Все города", "Вся страна") else "")
+        terms += SOURCE_TERMS.get(source, "")
+        if domains:
+            site_clause = " OR ".join("site:" + d for d in domains)
+            terms = "(" + site_clause + ") " + terms
+        elif source == "Форумы":
+            terms = "(forum OR форум OR обсуждение) " + terms
+        else:
+            return {"source": source, "status": "unsupported",
+                    "detail": "Для источника не настроен поисковый профиль", "items": []}
 
-def extract_results(source: str, query: str, cards: list[dict], limit: int = 30) -> list[SourceResult]:
-    source = SOURCE_ALIASES.get(source, source)
-    domains = SOURCE_DOMAINS[source]
-    found, seen = [], set()
-    for card in cards:
-        url = (card.get("url") or "").strip()
-        if not url.startswith(("http://", "https://")) or not _host_matches(url, domains):
-            continue
-        if url in seen:
-            continue
-        seen.add(url)
-        title = _clean_text(card.get("title") or url, 240)
-        snippet = _clean_text(card.get("snippet") or "", 700)
-        if not title:
-            continue
-        found.append(SourceResult(source, title, url, snippet, query))
-        if len(found) >= max(1, int(limit)):
-            break
-    return found
-
-
-class PublicWebSourceConnector:
-    """Search one source through its own saved Firefox profile."""
-
-    def __init__(self, source: str, logger=None, headless: bool = False):
-        self.source = SOURCE_ALIASES.get(source, source)
-        if self.source not in SOURCE_DOMAINS:
-            raise ValueError(f"Источник не поддерживается: {source}")
-        self.logger = logger or logging.getLogger("vkus.sources")
-        self.headless = headless
-        self.profile_dir = PROFILE_ROOT / re.sub(r"[^a-z0-9]+", "_", self.source.lower()).strip("_")
-
-    def search(self, query: str, city: str = "", limit: int = 30) -> list[SourceResult]:
-        if not query or not query.strip():
-            raise ValueError("Пустой поисковый запрос")
-        self.profile_dir.mkdir(parents=True, exist_ok=True)
-        options = Options()
-        if self.headless:
-            options.add_argument("-headless")
-        options.add_argument("--no-remote")
-        options.add_argument("-profile")
-        options.add_argument(str(self.profile_dir))
-        driver = None
-        with _DRIVER_LOCK:
-            try:
-                driver = webdriver.Firefox(options=options)
-                driver.set_page_load_timeout(35)
-                driver.get(build_search_url(self.source, query, city))
-                WebDriverWait(driver, 18, poll_frequency=0.3).until(
-                    lambda d: d.execute_script("return document.readyState") in ("interactive", "complete")
-                )
-                time.sleep(1.0)
-                cards = driver.execute_script("""
-                    return Array.from(document.querySelectorAll('li.b_algo')).map(node => {
-                      const a = node.querySelector('h2 a');
-                      const p = node.querySelector('p');
-                      return {url: a ? a.href : '', title: a ? a.innerText : '',
-                              snippet: p ? p.innerText : node.innerText};
-                    });
-                """) or []
-                results = extract_results(self.source, query, cards, limit)
-                self.logger.info("Vkus source %s: %s indexed results", self.source, len(results))
-                return results
-            finally:
-                if driver is not None:
-                    try:
-                        driver.quit()
-                    except Exception:
-                        pass
-
-
-def search_sources(request: dict, logger=None, headless: bool = False) -> dict:
-    """Run selected sources serially to keep Firefox/VM resource use bounded."""
-    results, errors = [], {}
-    query, city = request.get("query", ""), request.get("city", "")
-    for source in request.get("sources", []):
-        canonical = SOURCE_ALIASES.get(source, source)
-        if canonical == "VK":
-            # VK uses the existing authenticated BrowserManager pipeline.
-            errors[source] = "VK remains on the existing VK search flow."
-            continue
+        url = "https://www.bing.com/search?format=rss&q=" + quote_plus(terms)
+        request = Request(url, headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0",
+            "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+            "Accept-Language": "ru-RU,ru;q=0.9,en;q=0.7",
+        })
         try:
-            connector = PublicWebSourceConnector(canonical, logger=logger, headless=headless)
-            results.extend(connector.search(query, city, limit=30))
+            with urlopen(request, timeout=self.timeout) as response:
+                raw = response.read(2_500_000)
+                status_code = getattr(response, "status", 200)
+            if status_code != 200:
+                return {"source": source, "status": "error",
+                        "detail": "Поисковый индекс вернул HTTP " + str(status_code), "items": []}
+            root = ElementTree.fromstring(raw)
+            channel = root.find("channel")
+            if channel is None:
+                return {"source": source, "status": "empty",
+                        "detail": "Поисковый индекс не вернул RSS-канал", "items": []}
+            cutoff_days = PERIOD_DAYS.get(period)
+            cutoff = datetime.now(timezone.utc) - timedelta(days=cutoff_days) if cutoff_days else None
+            items, seen = [], set()
+            for node in channel.findall("item"):
+                title = _clean(node.findtext("title", ""))
+                link = _clean(node.findtext("link", ""))
+                description = _clean(node.findtext("description", ""))
+                pub_date = _clean(node.findtext("pubDate", ""))
+                if not title or not link or not link.startswith(("http://", "https://")):
+                    continue
+                if link in seen:
+                    continue
+                seen.add(link)
+                dt = _parse_date(pub_date)
+                if cutoff and (dt is None or dt < cutoff):
+                    continue
+                # Strictly enforce the source domain even if the search engine
+                # returns an unrelated result for a broad query.
+                host = (urlparse(link).hostname or "").lower()
+                if domains and not any(host == d or host.endswith("." + d) for d in domains):
+                    continue
+                items.append({
+                    "source": source, "title": title, "url": link,
+                    "snippet": description, "date_text": pub_date,
+                    "published_at": dt.isoformat() if dt else "",
+                    "kind": "public_index_result",
+                })
+                if len(items) >= max(1, min(int(limit), 50)):
+                    break
+            time.sleep(self.pause)
+            return {
+                "source": source, "status": "ok" if items else "empty",
+                "detail": "Найдено публичных индексированных страниц: " + str(len(items)),
+                "items": items,
+            }
         except Exception as exc:
-            errors[source] = f"{type(exc).__name__}: {exc}"
-            if logger:
-                logger.exception("Vkus source connector failed: %s", source)
-    return {"results": [item.to_dict() for item in results], "errors": errors,
-            "method": "Bing index · public pages only"}
+            return {
+                "source": source, "status": "error",
+                "detail": type(exc).__name__ + ": " + str(exc)[:240],
+                "items": [],
+            }
+
+
+def search_sources(query: str, city: str = "", period: str = "За всё время",
+                   sources=None, limit_per_source: int = 12):
+    """Run selected public-search connectors sequentially and return evidence."""
+    selected = list(sources or SOURCE_DOMAINS.keys())
+    if "Форумы" in selected and "Форумы" not in SOURCE_TERMS:
+        selected.append("Форумы")
+    connector = PublicSearchConnector()
+    results = []
+    for source in selected:
+        results.append(connector.search(source, query, city, period, limit_per_source))
+    return {
+        "query": _clean(query), "city": _clean(city), "period": period,
+        "results": results,
+        "total": sum(len(x.get("items", [])) for x in results),
+    }

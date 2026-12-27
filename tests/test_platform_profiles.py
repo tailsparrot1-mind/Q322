@@ -7,6 +7,7 @@ from vkus.platform_profiles import (
     avito_search_url,
     classify_demand_signal,
     classify_avito_account,
+    avito_public_search_allowed,
     diagnose_avito_access,
 )
 
@@ -58,6 +59,12 @@ class PlatformProfileTests(unittest.TestCase):
             classify_avito_account(True, False, "ip_restriction"),
             "blocked",
         )
+
+    def test_public_search_does_not_require_login(self):
+        self.assertTrue(avito_public_search_allowed(None))
+        self.assertTrue(avito_public_search_allowed(""))
+        self.assertFalse(avito_public_search_allowed("ip_restriction"))
+        self.assertFalse(avito_public_search_allowed("security_check"))
 
     def test_non_avito_cannot_run_avito_search(self):
         with self.assertRaises(ValueError):

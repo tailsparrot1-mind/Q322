@@ -55,6 +55,17 @@ def classify_demand_signal(text: str) -> str:
     return "manual_review"
 
 
+def diagnose_avito_access(page_title: str, page_text: str) -> str | None:
+    """Identify common Avito access pages without confusing IP blocks with login."""
+    value = (str(page_title or "") + " " + str(page_text or "")).casefold()
+    if "проблема с ip" in value:
+        return "ip_restriction"
+    if any(term in value for term in ("captcha", "проверка безопасности",
+                                      "подозрительная активность", "доступ ограничен")):
+        return "security_check"
+    return None
+
+
 def avito_search_url(query: str, city: str = "") -> str:
     """Build an Avito-native city search URL; never send the query to a global engine."""
     city_key = (city or "").strip().casefold()
@@ -219,13 +230,19 @@ class PlatformProfile:
                 page_text = driver.find_element(By.TAG_NAME, "body").text[:1800].casefold()
             except WebDriverException:
                 pass
-            blocked = any(term in (page_title + " " + page_text).casefold()
-                          for term in ("доступ ограничен", "подозрительная активность",
-                                       "captcha", "проверка безопасности"))
-            message = ("Карточки прочитаны из текущей выдачи Avito." if results else
-                       "Avito показал проверку доступа/ограничение; нужен обычный вход в профиле."
-                       if blocked else
-                       "Карточки объявлений не обнаружены. Возможны пустая выдача или изменение разметки сайта.")
+            blocked_reason = diagnose_avito_access(page_title, page_text)
+            blocked = blocked_reason is not None
+            if results:
+                message = "Карточки прочитаны из текущей выдачи Avito."
+            elif blocked_reason == "ip_restriction":
+                message = ("Avito ограничил доступ по IP-адресу. Это не ошибка авторизации "
+                           "и не исправляется повторным входом; проверьте поиск из обычной сети.")
+            elif blocked_reason == "security_check":
+                message = ("Avito показал защитную проверку. Откройте отдельный профиль Firefox "
+                           "в обычном браузере и завершите проверку вручную.")
+            else:
+                message = ("Карточки объявлений не обнаружены. Возможны пустая выдача "
+                           "или изменение разметки сайта.")
             return {
                 "platform": "Avito",
                 "query": query,
@@ -234,6 +251,7 @@ class PlatformProfile:
                 "results": results,
                 "count": len(results),
                 "blocked": blocked,
+                "blocked_reason": blocked_reason,
                 "page_title": page_title,
                 "message": message,
             }

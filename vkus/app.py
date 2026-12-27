@@ -1444,9 +1444,8 @@ class VkusApp:
         generation = self._search_generation
         community_url = self.community_url_var.get().strip()
         community_name = self.community_name_var.get().strip()
-        # A community is an optional scope. With no community selected,
-        # comments are searched globally through VK search; with one selected,
-        # the targeted community-comments scanner is used.
+        # A selected community scopes the same query to a small, bounded
+        # sample of its newest posts/comments. Without one, use native VK search.
         self.settings['search_community_url'] = community_url
         self.settings['search_community_name'] = community_name
         self._save_persistent_state()
@@ -1465,7 +1464,12 @@ class VkusApp:
 
     def _search_worker(self, q, region, city, mode='posts', generation=None, year='Все годы', month='Все месяцы', community_url=''):
         try:
-            found = self.browser.search_vk(q, city, region, mode='all', limit=40, year=year, month=month)
+            if community_url:
+                found = self.browser.search_community_comments(
+                    community_url, q, city, region, year=year, month=month, limit=20
+                )
+            else:
+                found = self.browser.search_vk(q, city, region, mode='all', limit=40, year=year, month=month)
             self.root.after(0, lambda: self._search_finished(found, q, region, city, mode, generation))
 
         except Exception as exc:

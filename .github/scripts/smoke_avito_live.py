@@ -1,7 +1,8 @@
 """Live, headless Firefox smoke test against the public Avito search page.
 
 This intentionally fails when Avito blocks automation or no real listing cards
-can be read. It never logs in or contacts advertisers.
+can be read. It never logs in or contacts advertisers. The CI workflow runs it
+in a real headless Firefox session, not a mocked browser.
 """
 import json
 import sys

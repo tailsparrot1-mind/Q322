@@ -190,6 +190,7 @@ class BrowserManager:
         mode = (mode or 'all').strip().lower()
         # Keep browser work bounded: zero/unspecified means one compact result batch, not an endless scan.
         requested_limit = max(1, min(100, int(limit or 40)))
+        batch_limit = max(1, requested_limit // 2) if mode == 'all' else requested_limit
         year = str(year or 'Все годы').strip()
         month = str(month or 'Все месяцы').strip()
         selected_year = int(year) if year.isdigit() else None
@@ -561,11 +562,11 @@ class BrowserManager:
                         if route_mode == 'comments' and query.lower() not in txt.lower():
                             continue
                         key = u + '|' + txt[:300]
-                        if key not in collected and len(collected) < requested_limit:
+                        if key not in collected and len(collected) < batch_limit:
                             collected[key] = item
 
                     count = len(collected)
-                    if requested_limit and count >= requested_limit:
+                    if batch_limit and count >= batch_limit:
                         break
                     stable_rounds = stable_rounds + 1 if count == previous_count else 0
                     previous_count = count

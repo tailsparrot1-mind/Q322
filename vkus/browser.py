@@ -558,7 +558,7 @@ class BrowserManager:
                         if mode == 'comments' and query.lower() not in txt.lower():
                             continue
                         key = u + '|' + txt[:300]
-                        if key not in collected:
+                        if key not in collected and len(collected) < requested_limit:
                             collected[key] = item
 
                     count = len(collected)

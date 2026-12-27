@@ -233,20 +233,10 @@ class PlatformProfile:
             query = str(query or "").strip()
             if not query:
                 raise ValueError("Введите поисковый запрос.")
-            account = self.check_avito_account()
-            if not account["public_search_available"]:
-                return {
-                    "platform": "Avito",
-                    "query": query,
-                    "city": city,
-                    "search_url": account.get("url", ""),
-                    "results": [],
-                    "count": 0,
-                    "blocked": True,
-                    "blocked_reason": account.get("blocked_reason"),
-                    "account_state": account["account_state"],
-                    "message": account["message"],
-                }
+            # Public listing search does not require an account. Navigate directly
+            # to the native results URL instead of preflighting the homepage/login.
+            # This also avoids a false negative when Avito treats its homepage and
+            # search route differently for a given network.
             url = avito_search_url(query, city)
             current = self.navigate(url, timeout=40)
             driver = self.start()
@@ -341,7 +331,7 @@ class PlatformProfile:
                 "count": len(results),
                 "blocked": blocked,
                 "blocked_reason": blocked_reason,
-                "account_state": account["account_state"],
+                "account_state": "not_required",
                 "page_title": page_title,
                 "message": message,
             }

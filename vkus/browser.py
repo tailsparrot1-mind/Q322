@@ -182,9 +182,24 @@ class BrowserManager:
         """Backward-compatible wrapper for a post-only VK search."""
         return self.search_vk(query, city, region, mode='posts', limit=limit)
 
+    @staticmethod
+    def _build_vk_search_routes(terms, mode='all'):
+        """Build bounded native VK search URLs for one unified query."""
+        from urllib.parse import quote_plus
+
+        encoded = quote_plus(terms)
+        reply_terms = quote_plus(terms + ' type:reply')
+        if mode == 'all':
+            return [
+                ('posts', 'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded),
+                ('comments', 'https://vk.ru/search/statuses?c%5Bq%5D=' + reply_terms + '&q=' + reply_terms),
+            ]
+        if mode == 'comments':
+            return [('comments', 'https://vk.ru/search/statuses?c%5Bq%5D=' + reply_terms + '&q=' + reply_terms)]
+        return [('posts', 'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded)]
+
     def search_vk(self, query, city='', region='', mode='posts', limit=0, year='Все годы', month='Все месяцы'):
         """Search real VK posts/comments and keep the actual author attached to every hit."""
-        from urllib.parse import quote_plus
 
         query = (query or '').strip()
         city = (city or '').strip()
@@ -213,18 +228,8 @@ class BrowserManager:
             terms = f'{terms} {city}'
         elif region and region != 'Все регионы' and region.lower() not in query.lower() and city in ('Все города', 'Все'):
             terms = f'{terms} {region}'
-        encoded = quote_plus(terms)
-
-        # Use VK's query search results, never the personalized news feed.
-        # Comments are a result type within the same search query (type:reply),
-        # not a reason to walk the user's subscriptions or global feed.
-        reply_terms = quote_plus(terms + ' type:reply')
-        routes = [
-            ('posts', 'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded),
-            ('comments', 'https://vk.ru/search/statuses?c%5Bq%5D=' + reply_terms + '&q=' + reply_terms),
-        ] if mode == 'all' else [
-            (mode, 'https://vk.ru/search/statuses?c%5Bq%5D=' + encoded + '&q=' + encoded + (' type:reply' if mode == 'comments' else '')),
-        ]
+        # Use native VK query results only; never inspect the personalized news feed.
+        routes = self._build_vk_search_routes(terms, mode)
 
         last_error = None
         combined = {}
@@ -530,11 +535,7 @@ class BrowserManager:
                         };
                     """, route_mode, query) or {}
 
-                    # Apply the selected year to both modes. In COMMENTS mode
-                    # keep only comments from the last six months and reject
-                    # undated items rather than guessing their age.
-                    now_ts = time.time() * 1000.0
-                    six_month_cutoff = now_ts - (183 * 24 * 60 * 60 * 1000)
+                    # Apply only the date range explicitly selected by the user.
                     raw_items = batch.get('items', []) if isinstance(batch, dict) else []
                     filtered_items = []
                     for item in raw_items:

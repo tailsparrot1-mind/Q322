@@ -651,9 +651,16 @@ class VkusApp:
                           bg="#091a39", fg="#d9e7ff", font=("DejaVu Sans", 9))
         status.pack(anchor="w", padx=12, pady=(0, 9))
 
+        unavailable_sources = request.get("unavailable_sources", [])
+        scope_note = (
+            " Сейчас работает только Avito; не подключены: "
+            + ", ".join(unavailable_sources) + "."
+            if unavailable_sources else
+            " Сейчас работает только нативный поиск Avito."
+        )
         tk.Label(win,
                  text=("Запрос и город передаются в поиск Avito. Фильтры радиуса и периода "
-                       "пока не поддерживаются адаптером и не применяются."),
+                       "пока не поддерживаются адаптером и не применяются." + scope_note),
                  bg="#07122a", fg="#f0bd6c", justify="left",
                  wraplength=840, font=("DejaVu Sans", 8)).pack(fill="x", padx=18, pady=(0, 8))
 
@@ -780,6 +787,7 @@ class VkusApp:
         self.exchange_search_scope = scope
 
         if "Avito" in sources:
+            request["unavailable_sources"] = [name for name in sources if name != "Avito"]
             self._exchange_run_avito_search(request)
             return
 

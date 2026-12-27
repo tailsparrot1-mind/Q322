@@ -694,6 +694,15 @@ class VkusApp:
                          bg="#0b1b3a", fg="#c7d7f4", wraplength=780,
                          justify="left", font=("DejaVu Sans", 10)).pack(
                              fill="x", padx=8, pady=8, ipady=18)
+                if result.get("blocked") or result.get("blocked_reason"):
+                    tk.Button(
+                        rows,
+                        text="Открыть отдельный профиль Firefox Avito",
+                        command=self._open_avito_profile,
+                        bg="#8b4a1d", fg="white", activebackground="#b96325",
+                        relief="flat", bd=0, padx=14, pady=8,
+                        font=("DejaVu Sans", 9, "bold"),
+                    ).pack(anchor="w", padx=8, pady=(0, 10))
                 return
             for index, item in enumerate(items, 1):
                 card = tk.Frame(rows, bg="#0c1d3d", highlightbackground="#274a80",

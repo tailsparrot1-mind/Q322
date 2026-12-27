@@ -34,6 +34,11 @@ class PublicSearchConnectorTests(TestCase):
             <description>Not Avito</description>
             <pubDate>Sun, 27 Dec 2026 08:00:00 GMT</pubDate>
           </item>
+          <item><title>Spoofed host</title>
+            <link>https://avito.ru.evil.example/ad/1</link>
+            <description>Not an Avito page</description>
+            <pubDate>Sun, 27 Dec 2026 08:00:00 GMT</pubDate>
+          </item>
         </channel></rss>""".encode("utf-8")
         mock_open.return_value = FakeResponse(rss)
         result = PublicSearchConnector(pause=0).search(

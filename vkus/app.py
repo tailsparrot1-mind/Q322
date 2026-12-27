@@ -546,49 +546,43 @@ class VkusApp:
                 'Здесь будут настраиваться параметры анализа целевой аудитории: определение намерения, подбор ниши, оценка спроса и уведомления о новых находках. Настройки подключаются вместе с поисковыми модулями.', parent=self.exchange_window); return
 
     def _exchange_show_more_sources(self):
-        """Show five bundled additional-source tiles without implying live integrations."""
+        """Let the user enable additional real source-search connectors."""
         win = tk.Toplevel(self.root)
         win.title('Vkus — дополнительные источники')
         win.configure(bg='#07112b')
         win.resizable(False, False)
         win.transient(self.root)
         win.grab_set()
-        width, height = 650, 400
-        self.root.update_idletasks()
-        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width()-width)//2)
-        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height()-height)//2)
-        win.geometry(f'{width}x{height}+{x}+{y}')
+        win.geometry('520x280')
         shell = tk.Frame(win, bg='#091735', highlightbackground='#8a43e8', highlightthickness=1)
         shell.pack(fill='both', expand=True, padx=2, pady=2)
-        tk.Label(shell, text='ДОПОЛНИТЕЛЬНЫЕ ИСТОЧНИКИ', bg='#091735', fg='#d18aff',
-                 font=('DejaVu Sans', 16, 'bold')).pack(anchor='w', padx=22, pady=(18, 3))
-        tk.Label(shell, text='Пять дополнительных площадок в каталоге Vkus', bg='#091735', fg='#a9badc',
-                 font=('DejaVu Sans', 9)).pack(anchor='w', padx=22, pady=(0, 14))
-        grid = tk.Frame(shell, bg='#091735'); grid.pack(fill='x', padx=18)
-        entries = [('Яндекс','yandex','#ff626c','Скоро'),('Google','google','#69a5ff','Скоро'),
-                   ('Одноклассники','odnoklassniki','#ff9b39','Скоро'),('Юла','yula','#bd91ff','Скоро'),
-                   ('Ещё одна площадка','in_development','#b7a4ef','В разработке')]
-        for i,(title,asset,accent,status) in enumerate(entries):
-            r,c=divmod(i,3)
-            card=tk.Frame(grid,bg='#101f43',highlightbackground=accent,highlightthickness=1,width=192,height=112)
-            card.grid(row=r,column=c,padx=5,pady=5,sticky='nsew'); card.grid_propagate(False)
-            try:
-                icon_path=Path(__file__).resolve().parent/'assets'/'source_logos'/'additional'/f'{asset}.png'
-                icon=Image.open(icon_path).convert('RGBA').resize((43,43),Image.Resampling.LANCZOS)
-                photo=ImageTk.PhotoImage(icon); card._icon_photo=photo
-                tk.Label(card,image=photo,bg='#101f43').pack(pady=(8,1))
-            except Exception:
-                tk.Label(card,text='✦',bg='#101f43',fg=accent,font=('DejaVu Sans',24,'bold')).pack(pady=(8,1))
-            tk.Label(card,text=title,bg='#101f43',fg='#f1f4ff',font=('DejaVu Sans',10,'bold')).pack()
-            tk.Label(card,text=status,bg='#101f43',fg=accent,font=('DejaVu Sans',8,'bold')).pack(pady=(2,0))
-        grid.grid_columnconfigure((0,1,2),weight=1)
-        tk.Label(shell, text='Источники показаны в каталоге; реальные коннекторы ещё не подключены.',
-                 bg='#091735',fg='#8197c5',font=('DejaVu Sans',8)).pack(anchor='w',padx=22,pady=(9,3))
-        btn=tk.Button(shell,text='ЗАКРЫТЬ',command=win.destroy,bg='#4b1e91',fg='white',
-                      activebackground='#7136c3',activeforeground='white',relief='flat',bd=0,
-                      padx=20,pady=7,font=('DejaVu Sans',9,'bold'))
-        btn.pack(anchor='e',padx=22,pady=(2,14))
-        win.bind('<Escape>',lambda _e:win.destroy())
+        tk.Label(shell, text='ДОПОЛНИТЕЛЬНЫЕ ИСТОЧНИКИ',
+                 bg='#091735', fg='#d18aff',
+                 font=('DejaVu Sans', 13, 'bold')).pack(anchor='w', padx=20, pady=(18, 5))
+        tk.Label(shell, text='Выберите площадки для поиска публичных публикаций и объявлений.',
+                 bg='#091735', fg='#a9badc',
+                 font=('DejaVu Sans', 8)).pack(anchor='w', padx=20, pady=(0, 12))
+        selected = self.exchange_sources_selected
+        options = [('Одноклассники', 'ok.ru'), ('Юла', 'youla.ru')]
+        for title, domain in options:
+            var = tk.BooleanVar(value=title in selected)
+            row = tk.Frame(shell, bg='#101f43')
+            row.pack(fill='x', padx=18, pady=4)
+            tk.Checkbutton(row, text=title + '  ·  ' + domain, variable=var,
+                           command=lambda name=title, v=var: (
+                               selected.add(name) if v.get() else selected.discard(name),
+                               self._exchange_redraw()),
+                           bg='#101f43', fg='#f1f4ff', selectcolor='#173a70',
+                           activebackground='#101f43', activeforeground='white',
+                           font=('DejaVu Sans', 9, 'bold')).pack(anchor='w', padx=8, pady=6)
+        tk.Label(shell, text='Результаты берутся из публичного поискового индекса. Закрытые разделы требуют авторизации.',
+                 bg='#091735', fg='#8197c5', wraplength=460, justify='left',
+                 font=('DejaVu Sans', 7)).pack(anchor='w', padx=20, pady=(8, 4))
+        tk.Button(shell, text='ГОТОВО', command=win.destroy,
+                  bg='#4b1e91', fg='white', activebackground='#7136c3',
+                  activeforeground='white', relief='flat', bd=0,
+                  padx=20, pady=7, font=('DejaVu Sans', 9, 'bold')).pack(anchor='e', padx=20, pady=(4, 14))
+        win.bind('<Escape>', lambda _e: win.destroy())
         win.focus_force()
 
     def _exchange_menu(self, event, title, options):
@@ -613,19 +607,16 @@ class VkusApp:
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
     def _exchange_find(self, all_sources=False):
-        """Prepare an audience-search request for selected sources or all sources.
-
-        This stores a structured request for future connector integration. It does
-        not claim to collect live results while external connectors are unavailable.
-        """
+        """Run real source searches; VK keeps using its existing authenticated browser."""
         query = self.exchange_query_var.get().strip()
         placeholder = getattr(self, 'exchange_query_placeholder', '')
         if not query or query == placeholder:
             messagebox.showwarning('Vkus — поиск ЦА',
-                'Укажите нишу, для которой нужно найти целевую аудиторию. Например: «цветочный магазин».',
+                'Укажите нишу, для которой нужно найти целевую аудиторию.',
                 parent=self.exchange_window)
             return
-        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
+        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру',
+                        'Форумы', 'Одноклассники', 'Юла')
         selected = set(getattr(self, 'exchange_sources_selected', set()))
         if all_sources:
             sources = list(source_order)
@@ -638,26 +629,131 @@ class VkusApp:
                 return
             sources = [name for name in source_order if name in selected]
             scope = 'selected'
-        selected_categories = sorted(getattr(self, 'exchange_categories_selected', set()))
         request = {
-            'query': query,
-            'scope': scope,
-            'sources': sources,
+            'query': query, 'scope': scope, 'sources': sources,
             'city': getattr(self, 'exchange_city', 'Оренбург'),
             'radius': getattr(self, 'exchange_radius', '50 км'),
             'period': getattr(self, 'exchange_period', 'За всё время'),
             'category': getattr(self, 'exchange_category', 'Все категории'),
-            'audience_signals': selected_categories,
+            'audience_signals': sorted(getattr(self, 'exchange_categories_selected', set())),
         }
         self.exchange_search_request = request
         self.exchange_search_scope = scope
-        messagebox.showinfo('Vkus — поиск целевой аудитории',
-            'Ниша: ' + query + '\nРежим: ' + ('все источники одновременно' if all_sources else 'только выбранные источники') +
-            '\nИсточники: ' + ', '.join(sources) +
-            '\nГород: ' + request['city'] + ' · ' + request['radius'] +
-            '\nПериод: ' + request['period'] +
-            '\n\nПараметры поиска подготовлены. Сбор реальных результатов начнётся после подключения поисковых коннекторов.',
-            parent=self.exchange_window)
+        self.exchange_search_status = 'running'
+        self._exchange_show_search_status('Поиск запущен…', [])
+        threading.Thread(target=self._exchange_search_worker, args=(request,), daemon=True).start()
+
+    def _exchange_search_worker(self, request):
+        """Collect public indexed pages from non-VK sites and native VK results."""
+        from vkus.source_connectors import search_sources
+        output = []
+        external = [s for s in request['sources'] if s != 'VK']
+        if external:
+            try:
+                payload = search_sources(
+                    request['query'], request['city'], request['period'],
+                    external, limit_per_source=12,
+                    signals=request.get('audience_signals', []),
+                    category=request.get('category', 'Все категории'))
+                output.extend(payload.get('results', []))
+            except Exception as exc:
+                output.append({'source': 'Внешний поиск', 'status': 'error',
+                               'detail': type(exc).__name__ + ': ' + str(exc), 'items': []})
+        if 'VK' in request['sources']:
+            try:
+                found = self.browser.search_vk(
+                    request['query'], request['city'], '', mode='posts', limit=12)
+                items = [{
+                    'source': 'VK', 'title': (x.get('author_name') or 'Публикация VK') +
+                        ' — ' + (x.get('text') or x.get('comment_text') or '')[:180],
+                    'url': x.get('post_url') or x.get('url') or '',
+                    'snippet': x.get('text') or x.get('comment_text') or '',
+                    'date_text': x.get('date_text') or x.get('age') or '',
+                    'kind': x.get('kind', 'post'),
+                } for x in found]
+                output.append({'source': 'VK', 'status': 'ok' if items else 'empty',
+                               'detail': 'Результаты из авторизованного поиска VK: ' + str(len(items)),
+                               'items': items})
+            except Exception as exc:
+                output.append({'source': 'VK', 'status': 'error',
+                               'detail': type(exc).__name__ + ': ' + str(exc)[:240], 'items': []})
+        self.root.after(0, lambda data=output, req=request: self._exchange_search_finished(req, data))
+
+    def _exchange_search_finished(self, request, results):
+        self.exchange_search_status = 'finished'
+        self._exchange_show_search_status('Поиск завершён', results)
+
+    def _exchange_show_search_status(self, heading, results):
+        win = getattr(self, 'exchange_results_window', None)
+        if win is not None:
+            try:
+                if win.winfo_exists():
+                    win.destroy()
+            except Exception:
+                pass
+        win = tk.Toplevel(self.root)
+        self.exchange_results_window = win
+        win.title('Vkus — результаты поиска по площадкам')
+        win.geometry('920x680')
+        win.minsize(720, 480)
+        win.configure(bg='#061226')
+        win.transient(self.root)
+        head = tk.Frame(win, bg='#071b3a')
+        head.pack(fill='x', padx=10, pady=10)
+        total = sum(len(x.get('items', [])) for x in results)
+        tk.Label(head, text='РЕЗУЛЬТАТЫ ПОИСКА: ' + str(total),
+                 bg='#071b3a', fg='#16d9ff',
+                 font=('DejaVu Sans', 12, 'bold')).pack(anchor='w', padx=12, pady=(9, 2))
+        tk.Label(head, text=heading + ' · Запрос: ' + self.exchange_search_request.get('query', '') + ' · Город: ' + self.exchange_search_request.get('city', '') + ' · Период: ' + self.exchange_search_request.get('period', ''),
+                 bg='#071b3a', fg='#a9badc',
+                 font=('DejaVu Sans', 8), wraplength=850, justify='left').pack(anchor='w', padx=12, pady=(0, 8))
+        body = tk.Frame(win, bg='#061226')
+        body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
+        canvas = tk.Canvas(body, bg='#061226', highlightthickness=0)
+        scroll = ttk.Scrollbar(body, orient='vertical', command=canvas.yview)
+        feed = tk.Frame(canvas, bg='#061226')
+        feed.bind('<Configure>', lambda _e: canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.create_window((0, 0), window=feed, anchor='nw')
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side='left', fill='both', expand=True)
+        scroll.pack(side='right', fill='y')
+        for result in results:
+            source = result.get('source', 'Источник')
+            status = result.get('status', 'unknown')
+            color = '#16f0a1' if status == 'ok' else ('#ffcf5a' if status == 'empty' else '#ff6b80')
+            section = tk.Frame(feed, bg='#0a1c39', highlightthickness=1, highlightbackground='#173d70')
+            section.pack(fill='x', pady=5, padx=3)
+            tk.Label(section, text=source + '  ·  ' + status.upper(),
+                     bg='#0a1c39', fg=color, font=('DejaVu Sans', 9, 'bold')).pack(anchor='w', padx=10, pady=(8, 2))
+            tk.Label(section, text=result.get('detail', ''),
+                     bg='#0a1c39', fg='#9eb3d8', font=('DejaVu Sans', 8),
+                     wraplength=830, justify='left').pack(anchor='w', padx=10, pady=(0, 5))
+            for item in result.get('items', []):
+                card = tk.Frame(section, bg='#10264b')
+                card.pack(fill='x', padx=8, pady=3)
+                tk.Label(card, text=item.get('title', 'Без заголовка'),
+                         bg='#10264b', fg='#f1f5ff', anchor='w', justify='left',
+                         wraplength=800, font=('DejaVu Sans', 8, 'bold')).pack(fill='x', padx=8, pady=(6, 2))
+                snippet = item.get('snippet', '')
+                if snippet:
+                    tk.Label(card, text=snippet[:500], bg='#10264b', fg='#b7c8e6',
+                             anchor='w', justify='left', wraplength=800,
+                             font=('DejaVu Sans', 8)).pack(fill='x', padx=8, pady=(0, 3))
+                meta = (item.get('date_text', '') or '') + (' · ' if item.get('date_text') and item.get('url') else '') + item.get('url', '')
+                tk.Label(card, text=meta, bg='#10264b', fg='#55cfff',
+                         anchor='w', justify='left', wraplength=800,
+                         font=('DejaVu Sans', 7)).pack(fill='x', padx=8, pady=(0, 6))
+                if item.get('url'):
+                    tk.Button(card, text='ОТКРЫТЬ ИСТОЧНИК',
+                              command=lambda u=item['url']: self._open_url(u),
+                              bg='#174aa1', fg='white', relief='flat', bd=0,
+                              padx=9, pady=4, font=('DejaVu Sans', 7, 'bold')).pack(anchor='e', padx=8, pady=(0, 6))
+        if not results:
+            tk.Label(feed, text='Источники не вернули результатов.',
+                     bg='#061226', fg='#b7c8e6').pack(pady=25)
+        tk.Button(win, text='ЗАКРЫТЬ', command=win.destroy,
+                  bg='#4b1e91', fg='white', relief='flat', bd=0,
+                  padx=18, pady=7, font=('DejaVu Sans', 8, 'bold')).pack(anchor='e', padx=14, pady=(0, 12))
 
     def _show_about(self):
         self._restore_main_shell()

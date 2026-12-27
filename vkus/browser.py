@@ -1129,32 +1129,21 @@ class BrowserManager:
                 'sign in to vk' in text)
 
     def verify_authenticated(self, timeout=20):
+        """Check the existing Firefox page and session cookies without loading VK feed."""
         with self.lock:
             driver = self.start()
-            before = driver.current_url
-            try:
-                driver.set_page_load_timeout(timeout)
-                driver.get('https://vk.ru/feed')
-            except TimeoutException:
-                self.logger.warning('VK feed probe timed out; checking loaded document')
-            except Exception as exc:
-                self.logger.warning('VK feed probe failed: %s', exc)
-            try:
-                self.wait_ready(timeout)
-            except Exception:
-                pass
-
-            host_ok = any(h in (driver.current_url or '').lower() for h in ('vk.ru', 'vk.com', 'id.vk.ru'))
-            login = self._looks_like_login(driver)
+            current_url = (driver.current_url or '').lower()
+            host_ok = any(h in current_url for h in ('vk.ru', 'vk.com', 'id.vk.ru'))
             signed = self.has_vk_session_cookie()
+            login = self._looks_like_login(driver) if host_ok else False
             try:
-                body_len = len(driver.find_element(By.TAG_NAME, 'body').text.strip())
+                body_len = len(driver.find_element(By.TAG_NAME, 'body').text.strip()) if host_ok else 0
             except Exception:
                 body_len = 0
-            ok = host_ok and signed and not login and body_len > 20
+            ok = host_ok and signed and not login
             self.logger.info(
-                'VK session probe: ok=%s signed_cookie=%s body=%s url=%s (before=%s)',
-                ok, signed, body_len, driver.current_url, before)
+                'VK session check (no navigation): ok=%s signed_cookie=%s body=%s url=%s',
+                ok, signed, body_len, driver.current_url)
             return ok
 
     def ensure_authenticated(self, timeout=180):

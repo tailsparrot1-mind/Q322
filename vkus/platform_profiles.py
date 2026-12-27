@@ -1,6 +1,6 @@
 """Independent, persistent Firefox profiles for Vkus source platforms.
 
-Each platform gets its own Firefox profile and Marionette port. The existing
+Each platform gets its own persistent Firefox profile. The existing
 VK Firefox profile/session is deliberately untouched.
 """
 from __future__ import annotations

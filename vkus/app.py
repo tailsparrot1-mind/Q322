@@ -876,14 +876,14 @@ class VkusApp:
                          font=('TkDefaultFont', 12), highlightthickness=0)
         entry.pack(side='left', fill='x', expand=True, ipady=8)
         entry.bind('<Return>', lambda _e: self._search_action())
-        self.search_scope_label = tk.Label(qbox, text='ПОИСК ПО ПОСТАМ VK', bg='#020817', fg='#3f6293',
+        self.search_scope_label = tk.Label(qbox, text='ЕДИНЫЙ ПОИСК ПО АУДИТОРИИ VK', bg='#020817', fg='#3f6293',
                  font=('TkDefaultFont', 7, 'bold'))
         self.search_scope_label.pack(side='right', padx=5)
         self.region_var = tk.StringVar(value=self.settings.get('search_region', 'Москва и область'))
         self.city_var = tk.StringVar(value=self.settings.get('search_city', 'Москва'))
         self.search_source_var = tk.StringVar(value=self.settings.get('search_source', 'Стены сообществ'))
         self.search_state_var = tk.StringVar(value=self.settings.get('search_state', 'Новые сообщения'))
-        self.search_mode_var = tk.StringVar(value=self.settings.get('search_mode', 'posts'))
+        self.search_mode_var = tk.StringVar(value='all')
         self.search_year_var = tk.StringVar(value=self.settings.get('search_year', 'Все годы'))
         self.search_month_var = tk.StringVar(value=self.settings.get('search_month', 'Все месяцы'))
         self.community_url_var = tk.StringVar(value=self.settings.get('search_community_url', ''))
@@ -923,19 +923,10 @@ class VkusApp:
                             'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'])
         info = tk.Frame(filters, bg='#06122a', highlightthickness=0)
         info.grid(row=0, column=4, sticky='ew', padx=(8, 0))
-        tk.Label(info, text='ИСКАТЬ В', bg='#06122a', fg=MUTED,
+        tk.Label(info, text='ИСТОЧНИКИ', bg='#06122a', fg=MUTED,
                  font=('TkDefaultFont', 7, 'bold')).pack(anchor='w', padx=10, pady=(5, 2))
-        modebar=tk.Frame(info, bg='#06122a', highlightthickness=0)
-        modebar.pack(fill='x', padx=8, pady=(0, 5))
-        self.search_mode_buttons={}
-        for key,label in (('posts','ПОСТЫ'),('comments','КОММЕНТАРИИ')):
-            b=tk.Button(modebar,text=label,command=lambda k=key:self._set_search_mode(k),
-                        relief='flat',bd=0,cursor='hand2',padx=10,pady=5,
-                        bg='#10264b',fg=TEXT,font=('TkDefaultFont',7,'bold'),
-                        activebackground='#163d72',activeforeground='#ffffff')
-            b.pack(side='left',fill='x',expand=True,padx=2)
-            self.search_mode_buttons[key]=b
-        self._set_search_mode(self.search_mode_var.get(), persist=False)
+        tk.Label(info, text='Все доступные материалы VK', bg='#06122a', fg=CYAN,
+                 font=('TkDefaultFont', 8, 'bold')).pack(anchor='w', padx=10, pady=(2, 7))
 
         # --- results: one uninterrupted feed, no vertical filter/result split ---
         head = tk.Frame(page, bg=BG)
@@ -1438,7 +1429,7 @@ class VkusApp:
         self.settings['search_state'] = self.search_state_var.get()
         self.settings['search_year'] = self.search_year_var.get()
         self.settings['search_month'] = self.search_month_var.get()
-        mode = self.search_mode_var.get()
+        mode = 'all'
         year = self.search_year_var.get()
         month = self.search_month_var.get()
         self.settings['search_mode'] = mode
@@ -1474,10 +1465,7 @@ class VkusApp:
 
     def _search_worker(self, q, region, city, mode='posts', generation=None, year='Все годы', month='Все месяцы', community_url=''):
         try:
-            if mode == 'comments' and community_url:
-                found = self.browser.search_community_comments(community_url, q, city, region, year=year, month=month, limit=0)
-            else:
-                found = self.browser.search_vk(q, city, region, mode=mode, limit=0, year=year, month=month)
+            found = self.browser.search_vk(q, city, region, mode='all', limit=40, year=year, month=month)
             self.root.after(0, lambda: self._search_finished(found, q, region, city, mode, generation))
 
         except Exception as exc:

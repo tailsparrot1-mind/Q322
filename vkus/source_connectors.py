@@ -85,9 +85,11 @@ def build_search_url(source: str, query: str, city: str = "") -> str:
     if source == "Форумы":
         terms.append("форум обсуждение")
     domains = SOURCE_DOMAINS[source]
-    if domains:
-        terms.append("site:(" + " OR ".join("domain:" + d for d in domains) + ")")
-    return "https://www.bing.com/search?q=" + quote_plus(" ".join(terms))
+    site_filter = " OR ".join("site:" + d for d in domains)
+    search_terms = " ".join(terms)
+    if site_filter:
+        search_terms += " (" + site_filter + ")"
+    return "https://www.bing.com/search?q=" + quote_plus(search_terms)
 
 
 def extract_results(source: str, query: str, cards: list[dict], limit: int = 30) -> list[SourceResult]:

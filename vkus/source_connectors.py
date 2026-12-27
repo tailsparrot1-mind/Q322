@@ -43,7 +43,7 @@ PERIOD_DAYS = {
 
 
 def _clean(value: str) -> str:
-    return re.sub(r"\\s+", " ", (value or "")).strip()
+    return re.sub(r"\s+", " ", (value or "")).strip()
 
 
 def _parse_date(value: str):

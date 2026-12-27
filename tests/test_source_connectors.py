@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from io import BytesIO
 from unittest import TestCase
 from unittest.mock import patch
@@ -23,7 +22,7 @@ class PublicSearchConnectorTests(TestCase):
     @patch("vkus.source_connectors.time.sleep", return_value=None)
     @patch("vkus.source_connectors.urlopen")
     def test_search_keeps_only_requested_source_domain(self, mock_open, _sleep):
-        rss = b"""<?xml version="1.0" encoding="UTF-8"?>
+        rss = """<?xml version="1.0" encoding="UTF-8"?>
         <rss version="2.0"><channel>
           <item><title>Ремонт компьютеров в Оренбурге</title>
             <link>https://www.avito.ru/orenburg/uslugi/remont</link>
@@ -35,7 +34,7 @@ class PublicSearchConnectorTests(TestCase):
             <description>Not Avito</description>
             <pubDate>Sun, 27 Dec 2026 08:00:00 GMT</pubDate>
           </item>
-        </channel></rss>"""
+        </channel></rss>""".encode("utf-8")
         mock_open.return_value = FakeResponse(rss)
         result = PublicSearchConnector(pause=0).search(
             "Avito", "ремонт компьютеров", "Оренбург", "За всё время", 10)

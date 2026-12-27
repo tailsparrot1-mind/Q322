@@ -1,6 +1,7 @@
 from io import BytesIO
 from unittest import TestCase
 from unittest.mock import patch
+from urllib.parse import unquote_plus
 
 from vkus.source_connectors import PublicSearchConnector, _clean
 
@@ -46,6 +47,8 @@ class PublicSearchConnectorTests(TestCase):
         self.assertEqual(result["status"], "ok")
         self.assertEqual(len(result["items"]), 1)
         self.assertIn("avito.ru", result["items"][0]["url"])
+        request_url = mock_open.call_args.args[0].full_url
+        self.assertIn('"ищу ремонт компьютеров"', unquote_plus(request_url))
 
     @patch("vkus.source_connectors.time.sleep", return_value=None)
     @patch("vkus.source_connectors.urlopen")

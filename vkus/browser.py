@@ -548,8 +548,6 @@ class BrowserManager:
                             continue
                         if selected_month is not None and datetime.fromtimestamp(ts / 1000.0).month != selected_month:
                             continue
-                        if route_mode == 'comments' and (not ts or ts < six_month_cutoff):
-                            continue
                         filtered_items.append(item)
 
                     for item in filtered_items:

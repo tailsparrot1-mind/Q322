@@ -66,6 +66,20 @@ def diagnose_avito_access(page_title: str, page_text: str) -> str | None:
     return None
 
 
+
+def classify_avito_account(logged_in: bool, login_required: bool,
+                           blocked_reason: str | None = None) -> str:
+    """Return connected, login_required, blocked, or unknown; unknown fails closed."""
+    if blocked_reason:
+        return "blocked"
+    if logged_in:
+        return "connected"
+    if login_required:
+        return "login_required"
+    return "unknown"
+
+
+
 def avito_search_url(query: str, city: str = "") -> str:
     """Build an Avito-native city search URL; never send the query to a global engine."""
     city_key = (city or "").strip().casefold()
@@ -151,6 +165,53 @@ class PlatformProfile:
             "message": "Отдельный профиль Firefox открыт. Войдите в аккаунт площадки вручную.",
         }
 
+    def check_avito_account(self) -> dict:
+        """Verify the persisted local Avito session before any listing collection."""
+        with self.lock:
+            if self.name != "Avito":
+                raise ValueError("Проверка аккаунта Avito доступна только в профиле Avito.")
+            current = self.navigate(self.config["url"], timeout=35)
+            driver = self.start()
+            try:
+                title = driver.title or ""
+            except WebDriverException:
+                title = ""
+            try:
+                body = driver.find_element(By.TAG_NAME, "body").text[:5000]
+            except WebDriverException:
+                body = ""
+            blocked_reason = diagnose_avito_access(title, body)
+            logged_markers = (
+                '[data-marker="header/profile"]',
+                '[data-marker="header/user"]',
+                '[data-marker="header/profile-button"]',
+                'a[href*="/profile/"]',
+            )
+            login_markers = (
+                '[data-marker="header/anonymous"]',
+                '[data-marker="header/login"]',
+                'a[href*="/login"]',
+            )
+            logged_in = any(driver.find_elements(By.CSS_SELECTOR, selector)
+                            for selector in logged_markers)
+            login_required = any(driver.find_elements(By.CSS_SELECTOR, selector)
+                                 for selector in login_markers)
+            state = classify_avito_account(logged_in, login_required, blocked_reason)
+            messages = {
+                "connected": "Аккаунт Avito доступен. Можно начинать поиск.",
+                "login_required": "Аккаунт Avito не авторизован. Войдите в открытом профиле Firefox; сбор не запущен.",
+                "blocked": "Avito ограничил доступ или запросил проверку безопасности. Сбор не запущен.",
+                "unknown": "Не удалось достоверно подтвердить авторизацию Avito. Сбор остановлен; проверьте профиль Firefox.",
+            }
+            return {
+                "platform": "Avito",
+                "account_state": state,
+                "connected": state == "connected",
+                "blocked_reason": blocked_reason,
+                "url": current,
+                "message": messages[state],
+            }
+
     def search_avito(self, query: str, city: str = "", limit: int = 50) -> dict:
         with self.lock:
             if self.name != "Avito":
@@ -158,6 +219,20 @@ class PlatformProfile:
             query = str(query or "").strip()
             if not query:
                 raise ValueError("Введите поисковый запрос.")
+            account = self.check_avito_account()
+            if not account["connected"]:
+                return {
+                    "platform": "Avito",
+                    "query": query,
+                    "city": city,
+                    "search_url": account.get("url", ""),
+                    "results": [],
+                    "count": 0,
+                    "blocked": account["account_state"] == "blocked",
+                    "blocked_reason": account.get("blocked_reason"),
+                    "account_state": account["account_state"],
+                    "message": account["message"],
+                }
             url = avito_search_url(query, city)
             current = self.navigate(url, timeout=40)
             driver = self.start()
@@ -284,6 +359,9 @@ class PlatformProfileManager:
 
     def open_profile(self, name: str) -> dict:
         return self.get(name).open_home()
+
+    def check_avito_account(self) -> dict:
+        return self.get("Avito").check_avito_account()
 
     def search_avito(self, query: str, city: str = "", limit: int = 50) -> dict:
         return self.get("Avito").search_avito(query, city, limit)

@@ -10,7 +10,7 @@ class VkSearchRouteTests(unittest.TestCase):
         self.assertEqual([mode for mode, _ in routes], ["posts", "comments"])
         self.assertTrue(all("/search/statuses?" in url for _, url in routes))
         self.assertTrue(all("/feed" not in url for _, url in routes))
-        self.assertIn("ремонт+Орск", routes[0][1])
+        self.assertIn("ремонт Орск", unquote_plus(routes[0][1].split("c%5Bq%5D=", 1)[1].split("&q=", 1)[0]))
         self.assertIn("type%3Areply", routes[1][1])
         self.assertIn("type%3Areply", routes[1][1].split("&q=", 1)[0])
 

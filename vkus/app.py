@@ -1435,7 +1435,7 @@ class VkusApp:
         self.settings['search_mode'] = mode
         self._save_persistent_state()
 
-        if not q and city in ('Все города', 'Все'):
+        if not q and (city in ('Все города', 'Все') or self.community_url_var.get().strip()):
             self.results_count.config(text='Нужен запрос')
             self._render_results([])
             return

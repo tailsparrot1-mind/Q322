@@ -6,6 +6,7 @@ from vkus.platform_profiles import (
     PlatformProfile,
     avito_search_url,
     classify_demand_signal,
+    classify_avito_account,
     diagnose_avito_access,
 )
 
@@ -46,6 +47,17 @@ class PlatformProfileTests(unittest.TestCase):
 
     def test_normal_search_page_has_no_access_error(self):
         self.assertIsNone(diagnose_avito_access("Ремонт в Оренбурге", "Результаты поиска"))
+
+    def test_avito_account_requires_positive_login_marker(self):
+        self.assertEqual(classify_avito_account(True, False), "connected")
+        self.assertEqual(classify_avito_account(False, True), "login_required")
+        self.assertEqual(classify_avito_account(False, False), "unknown")
+
+    def test_avito_account_block_takes_precedence(self):
+        self.assertEqual(
+            classify_avito_account(True, False, "ip_restriction"),
+            "blocked",
+        )
 
     def test_non_avito_cannot_run_avito_search(self):
         with self.assertRaises(ValueError):

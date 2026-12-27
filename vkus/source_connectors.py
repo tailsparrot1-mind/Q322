@@ -121,9 +121,14 @@ class PublicSearchConnector:
                     continue
                 # Strictly enforce the source domain even if the search engine
                 # returns an unrelated result for a broad query.
-                host = (urlparse(link).hostname or "").lower()
+                parsed_url = urlparse(link)
+                host = (parsed_url.hostname or "").lower()
                 if domains and not any(host == d or host.endswith("." + d) for d in domains):
                     continue
+                if source == "Форумы":
+                    forum_path = host + parsed_url.path.lower()
+                    if not re.search(r"(forum|viewtopic|showthread|thread|discussion|/topic)", forum_path):
+                        continue
                 items.append({
                     "source": source, "title": title, "url": link,
                     "snippet": description, "date_text": pub_date,

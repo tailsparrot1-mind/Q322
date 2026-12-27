@@ -1,35 +1,70 @@
-import unittest
+from io import BytesIO
+from unittest import TestCase
+from unittest.mock import patch
 
-from vkus.source_connectors import build_search_url, extract_results
+from vkus.source_connectors import PublicSearchConnector, _clean
 
 
-class SourceConnectorTests(unittest.TestCase):
-    def test_build_search_url_scopes_avito_and_city(self):
-        url = build_search_url("Avito", "ремонт компьютеров", "Оренбург")
-        self.assertTrue(url.startswith("https://www.bing.com/search?q="))
-        self.assertIn("avito.ru", url)
-        self.assertTrue("Оренбург" in url or "%D0%9E" in url)
+class FakeResponse(BytesIO):
+    status = 200
 
-    def test_extract_results_rejects_non_source_domains(self):
-        rows = [
-            {"url": "https://example.com/ad/1", "title": "wrong"},
-            {"url": "https://www.avito.ru/orenburg/item/1", "title": "Компьютерный мастер",
-             "snippet": "Ремонт компьютеров в Оренбурге"},
-            {"url": "https://www.avito.ru/orenburg/item/1", "title": "duplicate"},
-        ]
-        results = extract_results("Avito", "ремонт компьютеров", rows)
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0].title, "Компьютерный мастер")
-        self.assertEqual(results[0].source, "Avito")
+    def __enter__(self):
+        return self
 
-    def test_yula_alias_and_ok_domains(self):
-        self.assertIn("youla.ru", build_search_url("Yula", "доставка цветов"))
-        ok = extract_results("Одноклассники", "цветы", [
-            {"url": "https://ok.ru/group/123", "title": "Группа"},
-            {"url": "https://vk.com/group", "title": "wrong"},
-        ])
-        self.assertEqual(len(ok), 1)
+    def __exit__(self, *_args):
+        self.close()
+
+
+class PublicSearchConnectorTests(TestCase):
+    def test_clean_normalizes_whitespace(self):
+        self.assertEqual(_clean("  ремонт\n  компьютеров  "), "ремонт компьютеров")
+
+    @patch("vkus.source_connectors.time.sleep", return_value=None)
+    @patch("vkus.source_connectors.urlopen")
+    def test_search_keeps_only_requested_source_domain(self, mock_open, _sleep):
+        rss = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item><title>Ремонт компьютеров в Оренбурге</title>
+            <link>https://www.avito.ru/orenburg/uslugi/remont</link>
+            <description>Мастер по ремонту ПК</description>
+            <pubDate>Sun, 27 Dec 2026 08:00:00 GMT</pubDate>
+          </item>
+          <item><title>Unrelated result</title>
+            <link>https://example.com/result</link>
+            <description>Not Avito</description>
+            <pubDate>Sun, 27 Dec 2026 08:00:00 GMT</pubDate>
+          </item>
+          <item><title>Spoofed host</title>
+            <link>https://avito.ru.evil.example/ad/1</link>
+            <description>Not an Avito page</description>
+            <pubDate>Sun, 27 Dec 2026 08:00:00 GMT</pubDate>
+          </item>
+        </channel></rss>""".encode("utf-8")
+        mock_open.return_value = FakeResponse(rss)
+        result = PublicSearchConnector(pause=0).search(
+            "Avito", "ремонт компьютеров", "Оренбург", "За всё время", 10)
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(len(result["items"]), 1)
+        self.assertIn("avito.ru", result["items"][0]["url"])
+
+    @patch("vkus.source_connectors.time.sleep", return_value=None)
+    @patch("vkus.source_connectors.urlopen")
+    def test_recent_period_excludes_undated_and_old_results(self, mock_open, _sleep):
+        rss = b"""<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0"><channel>
+          <item><title>Undated</title><link>https://avito.ru/undated</link>
+            <description>No date</description></item>
+          <item><title>Old</title><link>https://avito.ru/old</link>
+            <description>Old listing</description>
+            <pubDate>Mon, 01 Jan 2024 08:00:00 GMT</pubDate></item>
+        </channel></rss>"""
+        mock_open.return_value = FakeResponse(rss)
+        result = PublicSearchConnector(pause=0).search(
+            "Avito", "ремонт", "Оренбург", "За 7 дней", 10)
+        self.assertEqual(result["status"], "empty")
+        self.assertEqual(result["items"], [])
 
 
 if __name__ == "__main__":
+    import unittest
     unittest.main()

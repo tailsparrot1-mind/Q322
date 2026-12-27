@@ -41,6 +41,17 @@ PERIOD_DAYS = {
     "За 3 месяца": 92,
 }
 
+SIGNAL_TERMS = {
+    "Потенциальные покупатели": ('купить', 'заказать', 'где купить', 'где заказать'),
+    "Люди с актуальной потребностью": ('нужен', 'ищу', 'срочно', 'помогите'),
+    "Интерес к товарам и услугам": ('интересует', 'посоветуйте', 'отзывы'),
+    "Обсуждения и рекомендации": ('кто пользовался', 'порекомендуйте', 'подскажите'),
+    "Целевая аудитория вашей ниши": ('опыт', 'обсуждение', 'рекомендации'),
+    "Потребность в товаре или услуге": ('нужен', 'ищу', 'где заказать', 'помогите'),
+    "Интерес к продукту": ('интересует', 'отзывы', 'сравнить'),
+    "Любые сигналы спроса": ('купить', 'заказать', 'нужен', 'ищу', 'посоветуйте'),
+}
+
 
 def _clean(value: str) -> str:
     return re.sub(r"\s+", " ", (value or "")).strip()
@@ -66,7 +77,7 @@ class PublicSearchConnector:
         self.pause = max(0.0, min(float(pause), 2.0))
 
     def search(self, source: str, query: str, city: str = "",
-               period: str = "За всё время", limit: int = 15):
+               period: str = "За всё время", limit: int = 15, signals=None, category: str = ""):
         source = _clean(source)
         query = _clean(query)
         city = _clean(city)
@@ -82,6 +93,14 @@ class PublicSearchConnector:
             '" OR "где заказать ' + query + '")'
         )
         terms = intent_query + ((" " + city) if city and city not in ("Все города", "Вся страна") else "")
+        selected_signals = []
+        for signal in (signals or []):
+            selected_signals.extend(SIGNAL_TERMS.get(signal, ()))
+        if category and category != "Все категории":
+            selected_signals.extend(SIGNAL_TERMS.get(category, ()))
+        if selected_signals:
+            unique_signals = list(dict.fromkeys(selected_signals))
+            terms += " (" + " OR ".join('"' + value + '"' for value in unique_signals) + ")"
         terms += SOURCE_TERMS.get(source, "")
         if domains:
             site_clause = " OR ".join("site:" + d for d in domains)
@@ -159,7 +178,7 @@ class PublicSearchConnector:
 
 
 def search_sources(query: str, city: str = "", period: str = "За всё время",
-                   sources=None, limit_per_source: int = 12):
+                   sources=None, limit_per_source: int = 12, signals=None, category: str = ""):
     """Run selected public-search connectors sequentially and return evidence."""
     selected = list(sources or SOURCE_DOMAINS.keys())
     if "Форумы" in selected and "Форумы" not in SOURCE_TERMS:
@@ -167,7 +186,7 @@ def search_sources(query: str, city: str = "", period: str = "За всё вре
     connector = PublicSearchConnector()
     results = []
     for source in selected:
-        results.append(connector.search(source, query, city, period, limit_per_source))
+        results.append(connector.search(source, query, city, period, limit_per_source, signals, category))
     return {
         "query": _clean(query), "city": _clean(city), "period": period,
         "results": results,

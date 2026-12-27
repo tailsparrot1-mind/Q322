@@ -114,6 +114,11 @@ class VkusApp:
         self.settings = load_settings()
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
+        self.platform_profile_manager = None
+        self.platform_profile_status = {
+            'Avito': 'Двойной клик — профиль',
+            'Профи.ру': 'Двойной клик — профиль',
+        }
         self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
         self.status = {c.key: None for c in self.checks}
@@ -470,6 +475,7 @@ class VkusApp:
         self.exchange_entry.bind('<FocusOut>', self._exchange_entry_focus_out)
         self.exchange_canvas.bind('<Configure>', self._exchange_redraw)
         self.exchange_canvas.bind('<Button-1>', self._exchange_click)
+        self.exchange_canvas.bind('<Double-Button-1>', self._exchange_connect_profile)
         self._exchange_redraw()
 
     def _exchange_entry_focus_in(self, _event=None):
@@ -545,6 +551,182 @@ class VkusApp:
             messagebox.showinfo('Опции анализа',
                 'Здесь будут настраиваться параметры анализа целевой аудитории: определение намерения, подбор ниши, оценка спроса и уведомления о новых находках. Настройки подключаются вместе с поисковыми модулями.', parent=self.exchange_window); return
 
+    def _exchange_connect_profile(self, event):
+        """Double-click a source tile to open its own persistent Firefox profile."""
+        try:
+            scale, ox, oy, _rw, _rh = self.exchange_geometry
+            x, y = (event.x - ox) / scale + 8, (event.y - oy) / scale + 8
+        except Exception:
+            return
+        if not (610 <= y <= 691 and 301 <= x <= 1179):
+            return
+        index = int((x - 301) // 147)
+        names = ("VK", "Telegram", "Avito", "YouDo", "Профи.ру", "Форумы")
+        if 0 <= index < len(names) and names[index] in ("Avito", "Профи.ру"):
+            self._open_platform_profile(names[index])
+
+    def _ensure_platform_profile_manager(self):
+        if self.platform_profile_manager is None:
+            from .platform_profiles import PlatformProfileManager
+            self.platform_profile_manager = PlatformProfileManager(self.logger)
+        return self.platform_profile_manager
+
+    def _open_platform_profile(self, platform):
+        """Open a separate, persistent browser profile without touching VK cookies."""
+        if platform not in ("Avito", "Профи.ру", "Одноклассники"):
+            return
+        if not hasattr(self, "platform_profile_status"):
+            self.platform_profile_status = {}
+        if self.platform_profile_status.get(platform) == "Открываю профиль…":
+            return
+        self.platform_profile_status[platform] = "Открываю профиль…"
+        self._exchange_redraw()
+        try:
+            self._ensure_platform_profile_manager()
+        except Exception as exc:
+            self.platform_profile_status[platform] = "Ошибка запуска"
+            self._exchange_redraw()
+            messagebox.showerror("Vkus — " + platform, str(exc), parent=self.root)
+            return
+
+        def worker():
+            try:
+                result = self.platform_profile_manager.open_profile(platform)
+                message = result.get("message", "Отдельный профиль открыт.")
+                error = ""
+            except Exception as exc:
+                message = str(exc)
+                error = message
+
+            def finish():
+                self.platform_profile_status[platform] = (
+                    "Браузер открыт · вход вручную" if not error else "Ошибка запуска"
+                )
+                self._exchange_redraw()
+                if error:
+                    messagebox.showerror("Vkus — " + platform, message, parent=self.root)
+                else:
+                    messagebox.showinfo("Vkus — " + platform,
+                        message + "\n\nПрофиль отдельный: cookies VK и других площадок не используются.",
+                        parent=self.root)
+            self.root.after(0, finish)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _exchange_run_avito_search(self, request):
+        """Run a real Avito-native search in its isolated Firefox profile and show returned cards."""
+        try:
+            self._ensure_platform_profile_manager()
+        except Exception as exc:
+            messagebox.showerror("Vkus — Avito", str(exc), parent=self.exchange_window)
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Vkus — результаты поиска Avito")
+        win.configure(bg="#07122a")
+        win.geometry("920x680")
+        win.minsize(700, 480)
+        win.transient(self.root)
+
+        header = tk.Frame(win, bg="#091a39")
+        header.pack(fill="x", padx=12, pady=(12, 8))
+        tk.Label(header, text="ПОИСК В AVITO", bg="#091a39", fg="#ffad63",
+                 font=("DejaVu Sans", 13, "bold")).pack(anchor="w", padx=12, pady=(10, 3))
+        status = tk.Label(header, text="Открываю отдельный профиль и выполняю поиск…",
+                          bg="#091a39", fg="#d9e7ff", font=("DejaVu Sans", 9))
+        status.pack(anchor="w", padx=12, pady=(0, 10))
+
+        other_sources = [name for name in request.get("sources", []) if name != "Avito"]
+        note_text = ("Запрос выполняется непосредственно на avito.ru. "
+                     "Применяются ключевая фраза и город; радиус и период пока не передаются. "
+                     "Метка спроса — предварительная проверка слов, не подтверждённое намерение.")
+        if other_sources:
+            note_text += " Остальные выбранные источники в этом запуске не опрашиваются: " + ", ".join(other_sources) + "."
+        tk.Label(win, text=note_text, bg="#07122a", fg="#91a8d4",
+                 justify="left", wraplength=860, font=("DejaVu Sans", 8)).pack(
+                     fill="x", padx=18, pady=(0, 8))
+
+        body = tk.Frame(win, bg="#07122a")
+        body.pack(fill="both", expand=True, padx=12, pady=(0, 12))
+        canvas = tk.Canvas(body, bg="#07122a", highlightthickness=0, bd=0)
+        scrollbar = ttk.Scrollbar(body, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+        rows = tk.Frame(canvas, bg="#07122a")
+        window_id = canvas.create_window((0, 0), window=rows, anchor="nw")
+        rows.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window_id, width=e.width))
+
+        def open_listing(url):
+            def worker():
+                try:
+                    self.platform_profile_manager.get("Avito").navigate(url, timeout=35)
+                except Exception as exc:
+                    message = str(exc)
+                    self.root.after(0, lambda value=message: messagebox.showerror(
+                        "Avito", value, parent=win))
+            threading.Thread(target=worker, daemon=True).start()
+
+        def render(result=None, error=""):
+            for child in rows.winfo_children():
+                child.destroy()
+            if error:
+                status.configure(text="Ошибка поиска: " + error, fg="#ff91a7")
+                return
+            items = (result or {}).get("results", [])
+            status.configure(
+                text=f"Найдено карточек: {len(items)} · город: {request.get('city', '') or 'вся Россия'}",
+                fg="#5fe6c1" if items else "#f0bd6c")
+            if not items:
+                tk.Label(rows, text=(result or {}).get("message", "В выдаче нет карточек."),
+                         bg="#0b1b3a", fg="#c7d7f4", wraplength=780,
+                         justify="left", font=("DejaVu Sans", 10)).pack(
+                             fill="x", padx=8, pady=8, ipady=18)
+                return
+            for index, item in enumerate(items, 1):
+                card = tk.Frame(rows, bg="#0c1d3d", highlightbackground="#274a80",
+                                highlightthickness=1)
+                card.pack(fill="x", padx=6, pady=5)
+                title = item.get("title") or "Без заголовка"
+                tk.Label(card, text=f"{index}. {title}", bg="#0c1d3d", fg="#f2f6ff",
+                         anchor="w", justify="left", wraplength=780,
+                         font=("DejaVu Sans", 10, "bold")).pack(fill="x", padx=12, pady=(10, 4))
+                preview = item.get("preview") or ""
+                signal = item.get("intent_signal", "manual_review")
+                signal_text = {
+                    "possible_demand": "Возможный сигнал спроса — проверить",
+                    "likely_offer": "Похоже на предложение услуги",
+                    "manual_review": "Намерение не определено — проверить вручную",
+                }.get(signal, "Нужно проверить вручную")
+                tk.Label(card, text=signal_text, bg="#0c1d3d",
+                         fg="#6fe3c1" if signal == "possible_demand" else "#f0bd6c",
+                         anchor="w", font=("DejaVu Sans", 8, "bold")).pack(fill="x", padx=12, pady=(0, 4))
+                tk.Label(card, text=preview[:900], bg="#0c1d3d", fg="#a9bee3",
+                         anchor="w", justify="left", wraplength=780,
+                         font=("DejaVu Sans", 8)).pack(fill="x", padx=12, pady=(0, 6))
+                tk.Button(card, text="Открыть объявление на Avito",
+                          command=lambda url=item.get("url", ""): open_listing(url),
+                          bg="#8b4a1d", fg="white", activebackground="#b96325",
+                          relief="flat", bd=0, padx=12, pady=6,
+                          font=("DejaVu Sans", 8, "bold")).pack(anchor="e", padx=12, pady=(0, 10))
+
+        def worker():
+            try:
+                result = self.platform_profile_manager.search_avito(
+                    request.get("query", ""), request.get("city", ""), limit=50)
+                self.platform_profile_status["Avito"] = f"Найдено: {result.get('count', 0)}"
+                self.root.after(0, lambda value=result: render(value))
+            except Exception as exc:
+                message = str(exc)
+                self.platform_profile_status["Avito"] = "Ошибка поиска"
+                self.root.after(0, lambda value=message: render(error=value))
+            finally:
+                self.root.after(0, self._exchange_redraw)
+
+        self.platform_profile_status["Avito"] = "Поиск…"
+        self._exchange_redraw()
+        threading.Thread(target=worker, daemon=True).start()
+
     def _exchange_show_more_sources(self):
         """Show five bundled additional-source tiles without implying live integrations."""
         win = tk.Toplevel(self.root)
@@ -580,7 +762,22 @@ class VkusApp:
             except Exception:
                 tk.Label(card,text='✦',bg='#101f43',fg=accent,font=('DejaVu Sans',24,'bold')).pack(pady=(8,1))
             tk.Label(card,text=title,bg='#101f43',fg='#f1f4ff',font=('DejaVu Sans',10,'bold')).pack()
-            tk.Label(card,text=status,bg='#101f43',fg=accent,font=('DejaVu Sans',8,'bold')).pack(pady=(2,0))
+            if asset == 'odnoklassniki':
+                actions = tk.Frame(card, bg='#101f43')
+                actions.pack(pady=(3,0))
+                selected_ok = 'Одноклассники' in getattr(self, 'exchange_sources_selected', set())
+                tk.Button(actions, text='ВЫБРАНО' if selected_ok else 'ВЫБРАТЬ',
+                          command=lambda: self._exchange_toggle_source('Одноклассники'),
+                          bg='#315e91' if selected_ok else '#1b3154', fg='white',
+                          activebackground='#416fa4', relief='flat', bd=0,
+                          padx=5, pady=3, font=('DejaVu Sans',6,'bold')).pack(side='left', padx=2)
+                tk.Button(actions, text='ПОДКЛЮЧИТЬ',
+                          command=lambda: self._open_platform_profile('Одноклассники'),
+                          bg='#7b431c', fg='white', activebackground='#a95e27',
+                          relief='flat', bd=0, padx=5, pady=3,
+                          font=('DejaVu Sans',6,'bold')).pack(side='left', padx=2)
+            else:
+                tk.Label(card,text=status,bg='#101f43',fg=accent,font=('DejaVu Sans',8,'bold')).pack(pady=(2,0))
         grid.grid_columnconfigure((0,1,2),weight=1)
         tk.Label(shell, text='Источники показаны в каталоге; реальные коннекторы ещё не подключены.',
                  bg='#091735',fg='#8197c5',font=('DejaVu Sans',8)).pack(anchor='w',padx=22,pady=(9,3))
@@ -590,6 +787,15 @@ class VkusApp:
         btn.pack(anchor='e',padx=22,pady=(2,14))
         win.bind('<Escape>',lambda _e:win.destroy())
         win.focus_force()
+
+    def _exchange_toggle_source(self, name):
+        selected = getattr(self, 'exchange_sources_selected', set())
+        if name in selected:
+            selected.remove(name)
+        else:
+            selected.add(name)
+        self.exchange_sources_selected = selected
+        self._exchange_redraw()
 
     def _exchange_menu(self, event, title, options):
         menu = tk.Menu(self.root, tearoff=0, bg='#0a1531', fg='#edf3ff',
@@ -625,7 +831,7 @@ class VkusApp:
                 'Укажите нишу, для которой нужно найти целевую аудиторию. Например: «цветочный магазин».',
                 parent=self.exchange_window)
             return
-        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
+        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Одноклассники', 'Форумы')
         selected = set(getattr(self, 'exchange_sources_selected', set()))
         if all_sources:
             sources = list(source_order)
@@ -651,13 +857,13 @@ class VkusApp:
         }
         self.exchange_search_request = request
         self.exchange_search_scope = scope
-        messagebox.showinfo('Vkus — поиск целевой аудитории',
-            'Ниша: ' + query + '\nРежим: ' + ('все источники одновременно' if all_sources else 'только выбранные источники') +
-            '\nИсточники: ' + ', '.join(sources) +
-            '\nГород: ' + request['city'] + ' · ' + request['radius'] +
-            '\nПериод: ' + request['period'] +
-            '\n\nПараметры поиска подготовлены. Сбор реальных результатов начнётся после подключения поисковых коннекторов.',
-            parent=self.exchange_window)
+        if 'Avito' in sources:
+            self._exchange_run_avito_search(request)
+        else:
+            messagebox.showinfo('Vkus — поиск целевой аудитории',
+                'Выбранные источники: ' + ', '.join(sources) +
+                '\n\nДля Avito уже доступен отдельный браузерный поиск. Поиск внутри Profi.ru и Одноклассников ещё не подключён.',
+                parent=self.exchange_window)
 
     def _show_about(self):
         self._restore_main_shell()
@@ -1810,6 +2016,8 @@ class VkusApp:
                 self.lock.dispose()
         except Exception:
             pass
+        if self.platform_profile_manager is not None:
+            self.platform_profile_manager.stop_all()
         self.browser.stop()
         try:
             web = getattr(self, 'license_store_webview', None)

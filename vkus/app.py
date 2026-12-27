@@ -900,7 +900,7 @@ class VkusApp:
                  bg='#06122a', fg=TEXT, anchor='w', font=('TkDefaultFont', 9, 'bold'))
         self.community_display.grid(row=0, column=1, sticky='ew', padx=5, pady=5)
         if not self.community_name_var.get():
-            self.community_name_var.set('Не выбрано — для комментариев выберите целевое сообщество')
+            self.community_name_var.set('Не выбрано — поиск комментариев по всему VK')
         tk.Button(community_bar, text='ВЫБРАТЬ', command=self._open_community_picker,
                   bg='#174aa1', fg='white', activebackground='#2465d1', relief='flat', bd=0,
                   padx=14, pady=6, cursor='hand2', font=('TkDefaultFont', 8, 'bold')).grid(row=0, column=2, padx=5, pady=5)
@@ -1453,10 +1453,9 @@ class VkusApp:
         generation = self._search_generation
         community_url = self.community_url_var.get().strip()
         community_name = self.community_name_var.get().strip()
-        if mode == 'comments' and not community_url:
-            self.results_count.config(text='Выберите сообщество')
-            self._render_results([], status='ВЫБЕРИТЕ СООБЩЕСТВО VK')
-            return
+        # A community is an optional scope. With no community selected,
+        # comments are searched globally through VK search; with one selected,
+        # the targeted community-comments scanner is used.
         self.settings['search_community_url'] = community_url
         self.settings['search_community_name'] = community_name
         self._save_persistent_state()

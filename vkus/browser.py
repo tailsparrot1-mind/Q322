@@ -577,13 +577,18 @@ class BrowserManager:
                 if route_mode == 'comments':
                     raw = [x for x in raw if x.get('kind') == 'comments' and x.get('comment_text') and query.lower() in str(x.get('comment_text')).lower()]
                 for item in raw:
+                    item['profile_url'] = item.get('profile_url') or item.get('profile', '')
+                    item['post_url'] = item.get('post_url') or item.get('url', '')
+                    item['city'] = city
+                    item['region'] = region
                     key = str(item.get('profile_url') or item.get('url') or '') + '|' + str(item.get('text') or item.get('comment_text') or '')[:220]
                     if key not in combined and len(combined) < requested_limit:
                         combined[key] = item
                 if len(combined) >= requested_limit:
                     break
                 if not raw:
-                    last_error = RuntimeError('VK не вернул результаты этого типа.')            except Exception as exc:
+                    last_error = RuntimeError('VK не вернул результаты этого типа.')
+            except Exception as exc:
                 last_error = exc
                 self.logger.warning('VK %s search route %s failed: %s', route_mode, route_index + 1, exc)
 

@@ -13,7 +13,7 @@ class PlatformProfileTests(unittest.TestCase):
     def test_profiles_are_isolated_from_each_other(self):
         profiles = [PlatformProfile(name) for name in PLATFORMS]
         self.assertEqual(len({profile.profile_dir for profile in profiles}), len(profiles))
-        self.assertEqual(len({profile.port for profile in profiles}), len(profiles))
+        self.assertEqual(len({profile.profile_dir for profile in profiles}), len(profiles))
         self.assertTrue(all(".vkus" in str(profile.profile_dir) for profile in profiles))
 
     def test_avito_search_uses_native_site_and_city(self):

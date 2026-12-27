@@ -708,7 +708,7 @@ class VkusApp:
         tk.Label(head, text='РЕЗУЛЬТАТЫ ПОИСКА: ' + str(total),
                  bg='#071b3a', fg='#16d9ff',
                  font=('DejaVu Sans', 12, 'bold')).pack(anchor='w', padx=12, pady=(9, 2))
-        tk.Label(head, text=heading + ' · ' + request_text(self.exchange_search_request),
+        tk.Label(head, text=heading + ' · Запрос: ' + self.exchange_search_request.get('query', '') + ' · Город: ' + self.exchange_search_request.get('city', '') + ' · Период: ' + self.exchange_search_request.get('period', ''),
                  bg='#071b3a', fg='#a9badc',
                  font=('DejaVu Sans', 8), wraplength=850, justify='left').pack(anchor='w', padx=12, pady=(0, 8))
         body = tk.Frame(win, bg='#061226')

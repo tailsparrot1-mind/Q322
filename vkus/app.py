@@ -652,7 +652,9 @@ class VkusApp:
             try:
                 payload = search_sources(
                     request['query'], request['city'], request['period'],
-                    external, limit_per_source=12)
+                    external, limit_per_source=12,
+                    signals=request.get('audience_signals', []),
+                    category=request.get('category', 'Все категории'))
                 output.extend(payload.get('results', []))
             except Exception as exc:
                 output.append({'source': 'Внешний поиск', 'status': 'error',

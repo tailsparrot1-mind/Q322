@@ -900,7 +900,7 @@ class VkusApp:
                  bg='#06122a', fg=TEXT, anchor='w', font=('TkDefaultFont', 9, 'bold'))
         self.community_display.grid(row=0, column=1, sticky='ew', padx=5, pady=5)
         if not self.community_name_var.get():
-            self.community_name_var.set('Не выбрано — поиск комментариев по всему VK')
+            self.community_name_var.set('Не выбрано — все доступные источники VK')
         tk.Button(community_bar, text='ВЫБРАТЬ', command=self._open_community_picker,
                   bg='#174aa1', fg='white', activebackground='#2465d1', relief='flat', bd=0,
                   padx=14, pady=6, cursor='hand2', font=('TkDefaultFont', 8, 'bold')).grid(row=0, column=2, padx=5, pady=5)
@@ -1295,7 +1295,7 @@ class VkusApp:
         if hasattr(self, 'search_scope_label'):
             self.search_scope_label.config(text='ПОИСК ПО КОММЕНТАРИЯМ VK' if mode=='comments' else 'ПОИСК ПО ПОСТАМ VK')
         if hasattr(self, 'results_count') and not getattr(self, '_search_running', False):
-            self.results_count.config(text='Режим: ' + ('КОММЕНТАРИИ' if mode=='comments' else 'ПОСТЫ'))
+            self.results_count.config(text='Единый поиск аудитории VK')
 
     def _clear_community(self):
         self.community_url_var.set('')
@@ -1451,7 +1451,7 @@ class VkusApp:
         self.settings['search_community_name'] = community_name
         self._save_persistent_state()
         self._search_running = True
-        self.results_count.config(text='Идёт поиск… ' + ('КОММЕНТАРИИ' if mode=='comments' else 'ПОСТЫ'))
+        self.results_count.config(text='Идёт единый поиск аудитории VK…')
         self._render_results([], status='ИДЁТ ПОИСК…')
         if hasattr(self, 'log'):
             self.log.insert('end', f'[{datetime.now():%H:%M:%S}] VK поиск: запрос={q or "—"}, регион={region}, город={city}…\n')
@@ -1488,7 +1488,7 @@ class VkusApp:
         ]
         self.settings['search_results_json'] = json.dumps(self.search_results, ensure_ascii=False)
         self._save_persistent_state()
-        self.results_count.config(text=f'{"Комментарии" if mode=="comments" else "Посты"}: {len(self.search_results)}')
+        self.results_count.config(text=f'Найдено: {len(self.search_results)}')
         self._render_results(self.search_results)
         if hasattr(self, 'log'):
             self.log.insert('end', f'[{datetime.now():%H:%M:%S}] VK поиск завершён: результатов={len(self.search_results)}\n')

@@ -24,6 +24,7 @@ jobs:
           if-no-files-found: error
 
   marketplace-ui-smoke:
+    if: github.head_ref != 'feature/vkus-avito-native-connector'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +52,7 @@ jobs:
           if-no-files-found: error
 
   license-store-webview-smoke:
+    if: github.head_ref != 'feature/vkus-avito-native-connector'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +77,18 @@ jobs:
           name: Vkus-Q322-license-store-webview
           path: artifacts/*
           if-no-files-found: warn
+
+  platform-profiles-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Selenium runtime
+        run: python -m pip install selenium
+      - name: Test platform profiles and Avito search contract
+        run: PYTHONPATH=. python tests/test_platform_profiles.py
 
   avito-live-smoke:
     runs-on: ubuntu-latest

@@ -7,9 +7,6 @@ from __future__ import annotations
 
 import logging
 import re
-import subprocess
-import time
-import socket
 import threading
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -24,9 +21,9 @@ from selenium.common.exceptions import TimeoutException, WebDriverException
 PROFILE_ROOT = Path.home() / ".vkus" / "platform_profiles"
 
 PLATFORMS = {
-    "Avito": {"slug": "avito", "url": "https://www.avito.ru/", "port": 2830},
-    "Профи.ру": {"slug": "profi", "url": "https://profi.ru/", "port": 2831},
-    "Одноклассники": {"slug": "odnoklassniki", "url": "https://ok.ru/", "port": 2832},
+    "Avito": {"slug": "avito", "url": "https://www.avito.ru/"},
+    "Профи.ру": {"slug": "profi", "url": "https://profi.ru/"},
+    "Одноклассники": {"slug": "odnoklassniki", "url": "https://ok.ru/"},
 }
 
 _CITY_SLUGS = {
@@ -73,39 +70,12 @@ class PlatformProfile:
         self.config = PLATFORMS[name]
         self.logger = logger or logging.getLogger("vkus.platform_profiles")
         self.profile_dir = (PROFILE_ROOT / self.config["slug"]).resolve()
-        self.port = int(self.config["port"])
         self.driver = None
         self.service = None
-        self.process = None
         self.lock = threading.RLock()
 
-    @staticmethod
-    def _port_open(port: int) -> bool:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.settimeout(0.15)
-            return sock.connect_ex(("127.0.0.1", port)) == 0
-
-    def _start_firefox(self):
-        self.profile_dir.mkdir(parents=True, exist_ok=True)
-        command = [
-            "firefox", "--new-instance", "--no-remote", "--marionette",
-            "--marionette-port", str(self.port), "-profile", str(self.profile_dir),
-        ]
-        self.logger.info("Starting %s with isolated Firefox profile %s", self.name, self.profile_dir)
-        self.process = subprocess.Popen(
-            command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
-        deadline = time.monotonic() + 35
-        while time.monotonic() < deadline:
-            if self._port_open(self.port):
-                return
-            if self.process.poll() is not None:
-                raise RuntimeError(f"Firefox завершился при запуске профиля {self.name}.")
-            time.sleep(0.25)
-        raise RuntimeError(f"Firefox не открыл Marionette-порт {self.port} для {self.name}.")
-
     def start(self):
+        """Start Selenium-managed Firefox with a persistent, platform-only profile."""
         with self.lock:
             if self.driver is not None:
                 try:
@@ -113,12 +83,26 @@ class PlatformProfile:
                     return self.driver
                 except WebDriverException:
                     self.driver = None
-            if not self._port_open(self.port):
-                self._start_firefox()
-            service = Service()
-            service.service_args = ["--connect-existing", "--marionette-port", str(self.port)]
-            self.service = service
-            self.driver = webdriver.Firefox(service=service)
+                    self.service = None
+
+            self.profile_dir.mkdir(parents=True, exist_ok=True)
+            options = webdriver.FirefoxOptions()
+            options.add_argument("-profile")
+            options.add_argument(str(self.profile_dir))
+            options.add_argument("-no-remote")
+            self.logger.info(
+                "Starting %s with persistent Firefox profile %s",
+                self.name, self.profile_dir,
+            )
+            self.service = Service()
+            try:
+                self.driver = webdriver.Firefox(
+                    service=self.service,
+                    options=options,
+                )
+            except Exception:
+                self.service = None
+                raise
             self.driver.set_page_load_timeout(35)
             self.driver.set_script_timeout(25)
             try:

@@ -18,6 +18,7 @@ from vkus.check_runner import CheckRunner, CheckResult
 from vkus.storage import load_settings, save_settings, setup_logging
 from vkus.lock_screen import LockScreen
 from vkus.license_store import LICENSE_STORE_URL
+from vkus.source_connectors import search_sources
 
 try:
     from PIL import Image, ImageTk, ImageEnhance
@@ -613,51 +614,99 @@ class VkusApp:
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
     def _exchange_find(self, all_sources=False):
-        """Prepare an audience-search request for selected sources or all sources.
-
-        This stores a structured request for future connector integration. It does
-        not claim to collect live results while external connectors are unavailable.
-        """
+        """Run real public-web discovery for the selected Exchange sources."""
         query = self.exchange_query_var.get().strip()
         placeholder = getattr(self, 'exchange_query_placeholder', '')
         if not query or query == placeholder:
             messagebox.showwarning('Vkus — поиск ЦА',
-                'Укажите нишу, для которой нужно найти целевую аудиторию. Например: «цветочный магазин».',
+                'Укажите нишу для поиска, например: «ремонт компьютеров».',
                 parent=self.exchange_window)
             return
-        source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
+        source_order = ('VK', 'Telegram', 'Avito', 'Одноклассники', 'Юла',
+                        'YouDo', 'Профи.ру', 'Форумы')
         selected = set(getattr(self, 'exchange_sources_selected', set()))
         if all_sources:
-            sources = list(source_order)
-            scope = 'all'
+            sources, scope = list(source_order), 'all'
         else:
             if not selected:
                 messagebox.showwarning('Vkus — поиск ЦА',
                     'Выберите хотя бы один источник или нажмите «Все источники».',
                     parent=self.exchange_window)
                 return
-            sources = [name for name in source_order if name in selected]
-            scope = 'selected'
-        selected_categories = sorted(getattr(self, 'exchange_categories_selected', set()))
+            sources, scope = [name for name in source_order if name in selected], 'selected'
         request = {
-            'query': query,
-            'scope': scope,
-            'sources': sources,
+            'query': query, 'scope': scope, 'sources': sources,
             'city': getattr(self, 'exchange_city', 'Оренбург'),
             'radius': getattr(self, 'exchange_radius', '50 км'),
             'period': getattr(self, 'exchange_period', 'За всё время'),
             'category': getattr(self, 'exchange_category', 'Все категории'),
-            'audience_signals': selected_categories,
+            'audience_signals': sorted(getattr(self, 'exchange_categories_selected', set())),
         }
         self.exchange_search_request = request
         self.exchange_search_scope = scope
-        messagebox.showinfo('Vkus — поиск целевой аудитории',
-            'Ниша: ' + query + '\nРежим: ' + ('все источники одновременно' if all_sources else 'только выбранные источники') +
-            '\nИсточники: ' + ', '.join(sources) +
-            '\nГород: ' + request['city'] + ' · ' + request['radius'] +
-            '\nПериод: ' + request['period'] +
-            '\n\nПараметры поиска подготовлены. Сбор реальных результатов начнётся после подключения поисковых коннекторов.',
-            parent=self.exchange_window)
+
+        win = tk.Toplevel(self.exchange_window)
+        win.title('Vkus — результаты поиска')
+        win.configure(bg='#061126')
+        win.geometry('1050x650')
+        win.transient(self.exchange_window)
+        head = tk.Frame(win, bg='#0b1b3b')
+        head.pack(fill='x')
+        tk.Label(head, text=f"ПОИСК: {query}  ·  {request['city']}",
+                 bg='#0b1b3b', fg='#edf4ff',
+                 font=('TkDefaultFont', 12, 'bold')).pack(side='left', padx=16, pady=12)
+        status = tk.Label(win, text='Подключаю источники. Поиск выполняется последовательно в отдельных профилях Firefox…',
+                          bg='#061126', fg='#6fe4ff', anchor='w')
+        status.pack(fill='x', padx=14, pady=10)
+        columns = ('source', 'title', 'url')
+        table = ttk.Treeview(win, columns=columns, show='headings', height=20)
+        table.heading('source', text='Источник')
+        table.heading('title', text='Найденная публикация / страница')
+        table.heading('url', text='Ссылка')
+        table.column('source', width=135, stretch=False)
+        table.column('title', width=420)
+        table.column('url', width=430)
+        table.pack(fill='both', expand=True, padx=14, pady=(0, 10))
+        footer = tk.Text(win, height=5, bg='#091a35', fg='#b9c9e8',
+                         insertbackground='white', relief='flat', wrap='word')
+        footer.pack(fill='x', padx=14, pady=(0, 12))
+        footer.insert('1.0', 'Источники поиска: ' + ', '.join(sources) +
+                      '\\nРезультаты — публичные страницы, найденные в поисковом индексе. '
+                      'Закрытые данные и личные сообщения не собираются.')
+        footer.configure(state='disabled')
+
+        def open_selected(_event=None):
+            selection = table.selection()
+            if not selection:
+                return
+            values = table.item(selection[0], 'values')
+            if len(values) > 2 and values[2]:
+                self._open_url(values[2])
+        table.bind('<Double-1>', open_selected)
+
+        def worker():
+            payload = search_sources(request, logger=self.logger, headless=False)
+            def finish():
+                rows = payload.get('results', [])
+                for item in rows:
+                    table.insert('', 'end', values=(
+                        item.get('source', ''), item.get('title', ''), item.get('url', '')))
+                errors = payload.get('errors', {})
+                status.configure(text=f"Готово: найдено страниц — {len(rows)}. "
+                                      f"Источники с ошибками/отдельным режимом — {len(errors)}.")
+                if errors:
+                    footer.configure(state='normal')
+                    footer.delete('1.0', 'end')
+                    footer.insert('1.0', '\\n'.join(f'{name}: {detail}' for name, detail in errors.items()))
+                    footer.configure(state='disabled')
+                if not rows:
+                    status.configure(text=status.cget('text') + ' Совпадений нет — это не демо-данные.')
+            try:
+                self.root.after(0, finish)
+            except Exception:
+                pass
+
+        threading.Thread(target=worker, name='vkus-exchange-search', daemon=True).start()
 
     def _show_about(self):
         self._restore_main_shell()

@@ -411,17 +411,41 @@ def _exchange_redraw(self, _event=None):
     label(1445, 654, "чтобы вы находили", 9, "#e2d9ff", width=155, fit=True)
     label(1445, 668, "именно то, что нужно", 9, "#e2d9ff", width=155, fit=True)
 
-    # Lower information area: findings, city geography, and the required
-    # city-analysis chart. The chart's plotted curve is clearly labelled DEMO.
-    # No fabricated counts or live activity are presented.
-    rounded(300, 716, 720, 891, "#09152f", "#2b416f", 16, 1)
-    label(322, 735, "ПОСЛЕДНИЕ НАХОДКИ", 9, "#9db3e3", "bold")
+    # Live audience-results card. Values come only from the latest completed search.
+    rounded(300, 716, 720, 891, "#09152f", "#3c69a7", 16, 1)
+    label(322, 735, "НАЙДЕННЫЕ ЛЮДИ ОНЛАЙН", 9, "#9db3e3", "bold")
     image_icon("latest_find", 352, 805, 40, 38)
-    label(385, 779, "Здесь появятся найденные публикации", 10,
-          "#e1eaff", "bold", width=300, fit=True)
-    label(385, 803, "после подключения поисковых источников", 9,
-          "#8299c6", width=300, fit=True)
-    badge(322, 847, "ОЖИДАЕТ ДАННЫХ", "#6f94c8", "#0c1b37")
+    search_state = getattr(self, "exchange_search_status", "idle")
+    found_items = getattr(self, "exchange_found_items", [])
+    source_results = getattr(self, "exchange_source_results", [])
+    if search_state == "running":
+        label(385, 779, "Поиск выполняется...", 11,
+              "#e1eaff", "bold", width=300, fit=True)
+        label(385, 803, "Проверяются выбранные источники", 9,
+              "#8299c6", width=300, fit=True)
+        badge(322, 847, "ПОИСК ИДЁТ", "#31bdf5", "#0c1b37")
+    elif found_items:
+        label(385, 777, f"Найдено записей: {len(found_items)}", 11,
+              "#e1eaff", "bold", width=300, fit=True)
+        first_title = str(found_items[0].get("title", "Публикация"))[:62]
+        label(385, 800, first_title, 8, "#b8c9e8", width=300, fit=True)
+        second_title = str(found_items[1].get("title", ""))[:62] if len(found_items) > 1 else ""
+        if second_title:
+            label(385, 817, second_title, 8, "#8299c6", width=300, fit=True)
+        badge(322, 847, "ОТКРЫТЬ РЕЗУЛЬТАТЫ", "#16f0a1", "#0c1b37")
+    elif search_state == "finished":
+        errors = sum(1 for item in source_results if item.get("status") == "error")
+        label(385, 779, "Подходящих записей не найдено", 10,
+              "#e1eaff", "bold", width=300, fit=True)
+        label(385, 803, f"Источников с ошибкой: {errors}", 9,
+              "#8299c6", width=300, fit=True)
+        badge(322, 847, "ПОИСК ЗАВЕРШЁН", "#ffcf5a", "#0c1b37")
+    else:
+        label(385, 779, "Запустите поиск целевой аудитории", 10,
+              "#e1eaff", "bold", width=300, fit=True)
+        label(385, 803, "Найденные публикации появятся здесь", 9,
+              "#8299c6", width=300, fit=True)
+        badge(322, 847, "ОЖИДАЕТ ПОИСКА", "#6f94c8", "#0c1b37")
 
     rounded(735, 716, 1175, 891, "#09152f", "#2b416f", 16, 1)
     label(757, 735, "АКТИВНОСТЬ ПО ГОРОДАМ", 9, "#9db3e3", "bold")

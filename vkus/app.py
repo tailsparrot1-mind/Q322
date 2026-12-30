@@ -735,7 +735,8 @@ class VkusApp:
                     })
                 output.append({
                     'source': 'VK', 'status': 'ok' if items else 'empty',
-                    'detail': 'Авторизованный поиск VK: публикации и комментарии — ' + str(len(items)),
+                    'detail': 'Авторизованный поиск VK: публикации и комментарии — ' + str(len(items)) +
+                              '. Город добавлен к запросу; радиус не применяется.',
                     'items': items,
                 })
             except Exception as exc:
@@ -878,7 +879,7 @@ class VkusApp:
                  font=('DejaVu Sans', 8), wraplength=880, justify='left'
         ).pack(anchor='w', padx=12, pady=(0, 4))
         tk.Label(head,
-                 text='VK — авторизованный поиск. Avito — нативная выдача. Остальные площадки отмечены отдельно, если адаптер ещё не готов.',
+                 text='VK — авторизованный поиск; период применяется при наличии даты. Avito — нативная выдача. Радиус не применяется; период Avito пока не поддерживается.',
                  bg='#071b3a', fg='#7f9bc9',
                  font=('DejaVu Sans', 7), wraplength=880, justify='left'
         ).pack(anchor='w', padx=12, pady=(0, 8))

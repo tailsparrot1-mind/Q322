@@ -114,6 +114,8 @@ class VkusApp:
         self.settings = load_settings()
         self.logger = setup_logging()
         self.browser = BrowserManager(self.logger)
+        # Platform browsers are isolated from the existing VK Firefox profile.
+        self.platform_profile_manager = None
         self.checks = build_checks(self.browser, self.settings, self.logger)
         self.by_key = {c.key: c for c in self.checks}
         self.status = {c.key: None for c in self.checks}
@@ -451,6 +453,12 @@ class VkusApp:
         self.exchange_canvas = tk.Canvas(self.exchange_page, bg='#030817', highlightthickness=0, bd=0)
         self.exchange_canvas.pack(fill='both', expand=True)
         self.exchange_sources_selected = {'Avito'}
+        if not hasattr(self, 'exchange_search_status'):
+            self.exchange_search_status = 'idle'
+            self.exchange_source_results = []
+            self.exchange_found_items = []
+            self.exchange_search_request = {}
+            self._exchange_search_generation = 0
         self.exchange_categories_selected = {
             'Потенциальные покупатели', 'Люди с актуальной потребностью',
             'Интерес к товарам и услугам', 'Обсуждения и рекомендации',
@@ -538,6 +546,8 @@ class VkusApp:
                 self.exchange_categories_selected = selected
                 self._exchange_redraw()
                 return
+        if 300 <= x <= 720 and 716 <= y <= 891:
+            self._exchange_open_results(); return
         if 1360 <= x <= 1618 and 373 <= y <= 700:
             messagebox.showinfo('Что можно найти?',
                 'Vkus помогает находить целевую аудиторию для любой ниши: потенциальных покупателей, людей с актуальной потребностью, обсуждения и рекомендации, связанные с вашим продуктом или услугой.\n\nНапример, цветочный магазин ищет людей, которым нужны цветы, а не сотрудников.', parent=self.exchange_window); return
@@ -612,52 +622,318 @@ class VkusApp:
             return
         messagebox.showinfo('Vkus', message + '\n\nЭтот экран уже выполнен в утверждённом визуальном стиле. Связь с остальными рабочими модулями будет подключена отдельно.', parent=self.exchange_window)
 
-    def _exchange_find(self, all_sources=False):
-        """Prepare an audience-search request for selected sources or all sources.
+    def _ensure_platform_profile_manager(self):
+        """Create isolated native-browser profiles without touching the VK session."""
+        if self.platform_profile_manager is None:
+            from .platform_profiles import PlatformProfileManager
+            self.platform_profile_manager = PlatformProfileManager(self.logger)
+        return self.platform_profile_manager
 
-        This stores a structured request for future connector integration. It does
-        not claim to collect live results while external connectors are unavailable.
-        """
+    def _exchange_find(self, all_sources=False):
+        """Run only native, explicitly implemented source adapters."""
         query = self.exchange_query_var.get().strip()
         placeholder = getattr(self, 'exchange_query_placeholder', '')
         if not query or query == placeholder:
             messagebox.showwarning('Vkus — поиск ЦА',
-                'Укажите нишу, для которой нужно найти целевую аудиторию. Например: «цветочный магазин».',
+                'Укажите нишу, для которой нужно найти целевую аудиторию.',
                 parent=self.exchange_window)
             return
+
         source_order = ('VK', 'Telegram', 'Avito', 'YouDo', 'Профи.ру', 'Форумы')
         selected = set(getattr(self, 'exchange_sources_selected', set()))
         if all_sources:
-            sources = list(source_order)
-            scope = 'all'
+            sources, scope = list(source_order), 'all'
         else:
             if not selected:
                 messagebox.showwarning('Vkus — поиск ЦА',
                     'Выберите хотя бы один источник или нажмите «Все источники».',
                     parent=self.exchange_window)
                 return
-            sources = [name for name in source_order if name in selected]
-            scope = 'selected'
-        selected_categories = sorted(getattr(self, 'exchange_categories_selected', set()))
+            sources, scope = [name for name in source_order if name in selected], 'selected'
+
         request = {
-            'query': query,
-            'scope': scope,
-            'sources': sources,
+            'query': query, 'scope': scope, 'sources': sources,
             'city': getattr(self, 'exchange_city', 'Оренбург'),
             'radius': getattr(self, 'exchange_radius', '50 км'),
             'period': getattr(self, 'exchange_period', 'За всё время'),
             'category': getattr(self, 'exchange_category', 'Все категории'),
-            'audience_signals': selected_categories,
+            'audience_signals': sorted(getattr(self, 'exchange_categories_selected', set())),
         }
         self.exchange_search_request = request
         self.exchange_search_scope = scope
-        messagebox.showinfo('Vkus — поиск целевой аудитории',
-            'Ниша: ' + query + '\nРежим: ' + ('все источники одновременно' if all_sources else 'только выбранные источники') +
-            '\nИсточники: ' + ', '.join(sources) +
-            '\nГород: ' + request['city'] + ' · ' + request['radius'] +
-            '\nПериод: ' + request['period'] +
-            '\n\nПараметры поиска подготовлены. Сбор реальных результатов начнётся после подключения поисковых коннекторов.',
-            parent=self.exchange_window)
+        self.exchange_search_status = 'running'
+        self.exchange_source_results = []
+        self.exchange_found_items = []
+        previous_window = getattr(self, 'exchange_results_window', None)
+        if previous_window is not None:
+            try:
+                if previous_window.winfo_exists():
+                    previous_window.destroy()
+            except Exception:
+                pass
+            self.exchange_results_window = None
+        self._exchange_redraw()
+        generation = getattr(self, '_exchange_search_generation', 0) + 1
+        self._exchange_search_generation = generation
+        threading.Thread(
+            target=self._exchange_search_worker,
+            args=(request, generation), daemon=True,
+            name='VkusNativeAudienceSearch'
+        ).start()
+
+    def _exchange_search_worker(self, request, generation):
+        """Collect local UI results from native VK and Avito browser sessions only."""
+        output = []
+        selected = set(request.get('sources', []))
+
+        if 'VK' in selected:
+            try:
+                found = self.browser.search_vk(
+                    request['query'], request['city'], '', mode='all', limit=20)
+                period_days = {
+                    'За сутки': 1, 'За 7 дней': 7,
+                    'За 30 дней': 30, 'За 3 месяца': 92,
+                }.get(request.get('period'))
+                if period_days:
+                    cutoff_ms = int(datetime.now().timestamp() * 1000) - period_days * 86400000
+                    found = [
+                        item for item in found
+                        if int(item.get('date_ts') or 0) >= cutoff_ms
+                    ]
+                items = []
+                for item in found:
+                    text = item.get('text') or item.get('comment_text') or ''
+                    author = item.get('author_name') or 'Автор VK'
+                    items.append({
+                        'source': 'VK',
+                        'title': (author + ' — ' + text[:180]).strip(' —'),
+                        'author': author,
+                        'author_url': item.get('profile') or '',
+                        'url': item.get('url') or '',
+                        'snippet': text,
+                        'date_text': item.get('date_text') or '',
+                        'kind': item.get('kind', 'post'),
+                    })
+                output.append({
+                    'source': 'VK', 'status': 'ok' if items else 'empty',
+                    'detail': 'Авторизованный поиск VK: публикации и комментарии — ' + str(len(items)),
+                    'items': items,
+                })
+            except Exception as exc:
+                output.append({
+                    'source': 'VK', 'status': 'error',
+                    'detail': type(exc).__name__ + ': ' + str(exc)[:240],
+                    'items': [],
+                })
+
+        if 'Avito' in selected:
+            try:
+                result = self._ensure_platform_profile_manager().search_avito(
+                    request['query'], request['city'], limit=50)
+                items = [{
+                    'source': 'Avito',
+                    'title': item.get('title') or 'Объявление Avito',
+                    'url': item.get('url') or '',
+                    'snippet': item.get('preview') or '',
+                    'intent_signal': item.get('intent_signal', 'manual_review'),
+                    'kind': 'listing',
+                } for item in result.get('results', [])]
+                blocked = bool(result.get('blocked'))
+                output.append({
+                    'source': 'Avito',
+                    'status': 'error' if blocked else ('ok' if items else 'empty'),
+                    'detail': result.get('message', '') +
+                              (' Радиус и период пока не поддерживаются нативным адаптером.' if request.get('radius') or request.get('period') else ''),
+                    'blocked_reason': result.get('blocked_reason'),
+                    'items': items,
+                })
+            except Exception as exc:
+                output.append({
+                    'source': 'Avito', 'status': 'error',
+                    'detail': type(exc).__name__ + ': ' + str(exc)[:240],
+                    'items': [],
+                })
+
+        for source in request.get('sources', []):
+            if source not in ('VK', 'Avito'):
+                output.append({
+                    'source': source, 'status': 'unsupported',
+                    'detail': 'Нативный адаптер этой площадки ещё не подключён. Запрос не отправлялся в глобальный поисковик.',
+                    'items': [],
+                })
+
+        try:
+            self.root.after(
+                0, lambda data=output, req=request, gen=generation:
+                self._exchange_search_finished(req, data, gen)
+            )
+        except Exception:
+            pass
+
+    def _exchange_search_finished(self, request, results, generation=None):
+        if generation is not None and generation != getattr(self, '_exchange_search_generation', generation):
+            return
+        self.exchange_search_status = 'finished'
+        self.exchange_source_results = results
+        flattened = []
+        seen = set()
+        for result in results:
+            for item in result.get('items', []):
+                url = (item.get('url') or '').strip()
+                if result.get('source') == 'VK':
+                    identity = item.get('author_url') or item.get('author') or 'unknown-author'
+                    evidence = (item.get('snippet') or item.get('title') or '').strip().lower()[:180]
+                    key = 'VK|' + identity + '|' + evidence
+                else:
+                    key = url or (result.get('source', '') + '|' + item.get('title', ''))
+                if key in seen:
+                    continue
+                seen.add(key)
+                flattened.append(item)
+        self.exchange_found_items = flattened
+        self._exchange_redraw()
+
+    def _exchange_open_source(self, source, url):
+        """Open a result in the same native platform profile that produced it."""
+        def worker():
+            try:
+                if source == 'VK':
+                    self.browser.navigate(url, timeout=30)
+                elif source == 'Avito':
+                    self._ensure_platform_profile_manager().get('Avito').navigate(url, timeout=35)
+                else:
+                    self._open_url(url)
+            except Exception as exc:
+                detail = str(exc)
+                try:
+                    self.root.after(0, lambda: messagebox.showerror(
+                        'Vkus — источник', detail, parent=self.exchange_window))
+                except Exception:
+                    pass
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _exchange_open_results(self):
+        results = getattr(self, 'exchange_source_results', [])
+        status = getattr(self, 'exchange_search_status', 'idle')
+        if status == 'running':
+            messagebox.showinfo('Найденные люди онлайн',
+                'Поиск ещё выполняется. Результаты появятся в этой карточке после завершения.',
+                parent=self.exchange_window)
+            return
+        if not results:
+            messagebox.showinfo('Найденные люди онлайн',
+                'Пока нет результатов. Укажите нишу и запустите поиск по выбранным источникам.',
+                parent=self.exchange_window)
+            return
+
+        old = getattr(self, 'exchange_results_window', None)
+        if old is not None:
+            try:
+                if old.winfo_exists():
+                    old.lift()
+                    old.focus_force()
+                    return
+            except Exception:
+                pass
+
+        win = tk.Toplevel(self.root)
+        self.exchange_results_window = win
+        win.title('Vkus — найденные люди онлайн')
+        win.geometry('940x700')
+        win.minsize(720, 500)
+        win.configure(bg='#061226')
+        win.transient(self.root)
+
+        head = tk.Frame(win, bg='#071b3a')
+        head.pack(fill='x', padx=10, pady=10)
+        total = len(getattr(self, 'exchange_found_items', []))
+        tk.Label(head, text='НАЙДЕНО ЗАПИСЕЙ: ' + str(total),
+                 bg='#071b3a', fg='#16d9ff',
+                 font=('DejaVu Sans', 12, 'bold')).pack(anchor='w', padx=12, pady=(9, 2))
+        req = getattr(self, 'exchange_search_request', {})
+        tk.Label(head,
+                 text='Ниша: ' + req.get('query', '') + ' · Город: ' + req.get('city', '') +
+                      ' · Период: ' + req.get('period', '') +
+                      ' · Радиус: ' + req.get('radius', ''),
+                 bg='#071b3a', fg='#a9badc',
+                 font=('DejaVu Sans', 8), wraplength=880, justify='left'
+        ).pack(anchor='w', padx=12, pady=(0, 4))
+        tk.Label(head,
+                 text='VK — авторизованный поиск. Avito — нативная выдача. Остальные площадки отмечены отдельно, если адаптер ещё не готов.',
+                 bg='#071b3a', fg='#7f9bc9',
+                 font=('DejaVu Sans', 7), wraplength=880, justify='left'
+        ).pack(anchor='w', padx=12, pady=(0, 8))
+
+        body = tk.Frame(win, bg='#061226')
+        body.pack(fill='both', expand=True, padx=10, pady=(0, 10))
+        canvas = tk.Canvas(body, bg='#061226', highlightthickness=0)
+        scroll = ttk.Scrollbar(body, orient='vertical', command=canvas.yview)
+        feed = tk.Frame(canvas, bg='#061226')
+        feed.bind('<Configure>', lambda _e: canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.create_window((0, 0), window=feed, anchor='nw')
+        canvas.configure(yscrollcommand=scroll.set)
+        canvas.pack(side='left', fill='both', expand=True)
+        scroll.pack(side='right', fill='y')
+
+        for result in results:
+            source = result.get('source', 'Источник')
+            state = result.get('status', 'unknown')
+            color = '#16f0a1' if state == 'ok' else ('#ffcf5a' if state in ('empty', 'unsupported') else '#ff6b80')
+            section = tk.Frame(feed, bg='#0a1c39',
+                               highlightthickness=1, highlightbackground='#173d70')
+            section.pack(fill='x', pady=5, padx=3)
+            tk.Label(section, text=source + ' · ' + state.upper(),
+                     bg='#0a1c39', fg=color,
+                     font=('DejaVu Sans', 9, 'bold')).pack(anchor='w', padx=10, pady=(8, 2))
+            tk.Label(section, text=result.get('detail', ''),
+                     bg='#0a1c39', fg='#9eb3d8',
+                     font=('DejaVu Sans', 8), wraplength=860,
+                     justify='left').pack(anchor='w', padx=10, pady=(0, 5))
+            for item in result.get('items', []):
+                card = tk.Frame(section, bg='#10264b')
+                card.pack(fill='x', padx=8, pady=3)
+                tk.Label(card, text=item.get('title', 'Без заголовка'),
+                         bg='#10264b', fg='#f1f5ff', anchor='w',
+                         justify='left', wraplength=830,
+                         font=('DejaVu Sans', 8, 'bold')).pack(fill='x', padx=8, pady=(6, 2))
+                snippet = item.get('snippet', '')
+                if snippet:
+                    tk.Label(card, text=snippet[:500], bg='#10264b',
+                             fg='#b7c8e6', anchor='w', justify='left',
+                             wraplength=830, font=('DejaVu Sans', 8)
+                    ).pack(fill='x', padx=8, pady=(0, 3))
+                signal = item.get('intent_signal')
+                if signal:
+                    tk.Label(card, text='Сигнал: ' + str(signal),
+                             bg='#10264b', fg='#ffbf75',
+                             anchor='w', font=('DejaVu Sans', 7, 'bold')
+                    ).pack(fill='x', padx=8, pady=(0, 3))
+                meta_parts = [x for x in (item.get('date_text', ''), item.get('url', '')) if x]
+                if meta_parts:
+                    tk.Label(card, text=' · '.join(meta_parts), bg='#10264b',
+                             fg='#55cfff', anchor='w', justify='left',
+                             wraplength=830, font=('DejaVu Sans', 7)
+                    ).pack(fill='x', padx=8, pady=(0, 6))
+                links = tk.Frame(card, bg='#10264b')
+                links.pack(fill='x', padx=8, pady=(0, 6))
+                if item.get('url'):
+                    tk.Button(links, text='ОТКРЫТЬ ИСТОЧНИК',
+                              command=lambda src=source, u=item['url']: self._exchange_open_source(src, u),
+                              bg='#174aa1', fg='white', relief='flat', bd=0,
+                              padx=9, pady=4, font=('DejaVu Sans', 7, 'bold')
+                    ).pack(side='right')
+                if item.get('author_url') and source == 'VK':
+                    tk.Button(links, text='ОТКРЫТЬ ПРОФИЛЬ',
+                              command=lambda u=item['author_url']: self._exchange_open_source('VK', u),
+                              bg='#17406d', fg='white', relief='flat', bd=0,
+                              padx=9, pady=4, font=('DejaVu Sans', 7, 'bold')
+                    ).pack(side='right', padx=(0, 6))
+
+        tk.Button(win, text='ЗАКРЫТЬ', command=win.destroy,
+                  bg='#4b1e91', fg='white', relief='flat', bd=0,
+                  padx=18, pady=7, font=('DejaVu Sans', 8, 'bold')
+        ).pack(anchor='e', padx=14, pady=(0, 12))
+        win.bind('<Escape>', lambda _e: win.destroy())
 
     def _show_about(self):
         self._restore_main_shell()
@@ -1802,6 +2078,12 @@ class VkusApp:
         except Exception:
             pass
         self.browser.stop()
+        try:
+            manager = getattr(self, 'platform_profile_manager', None)
+            if manager is not None:
+                manager.stop_all()
+        except Exception:
+            pass
         try:
             web = getattr(self, 'license_store_webview', None)
             if web is not None:

@@ -645,6 +645,11 @@ class VkusApp:
 
     def _exchange_find(self, all_sources=False):
         """Run only native, explicitly implemented source adapters."""
+        if getattr(self, 'exchange_search_status', '') == 'running':
+            messagebox.showinfo('Vkus — поиск ЦА',
+                'Поиск уже выполняется. Дождитесь завершения текущего запроса.',
+                parent=self.exchange_window)
+            return
         query = self.exchange_query_var.get().strip()
         placeholder = getattr(self, 'exchange_query_placeholder', '')
         if not query or query == placeholder:

@@ -435,9 +435,10 @@ def _exchange_redraw(self, _event=None):
         badge(322, 847, "ОТКРЫТЬ РЕЗУЛЬТАТЫ", "#16f0a1", "#0c1b37")
     elif search_state == "finished":
         errors = sum(1 for item in source_results if item.get("status") == "error")
+        unsupported = sum(1 for item in source_results if item.get("status") == "unsupported")
         label(385, 779, "Подходящих записей не найдено", 10,
               "#e1eaff", "bold", width=300, fit=True)
-        label(385, 803, f"Источников с ошибкой: {errors}", 9,
+        label(385, 803, f"Ошибок: {errors} · нет адаптера: {unsupported}", 9,
               "#8299c6", width=300, fit=True)
         badge(322, 847, "ПОИСК ЗАВЕРШЁН", "#ffcf5a", "#0c1b37")
     else:
@@ -518,12 +519,14 @@ def _exchange_redraw(self, _event=None):
     # Bottom status strip reflects the real state of the latest search.
     rule(300, 904, 1618, 904, "#24345f")
     source_errors = sum(1 for item in source_results if item.get("status") == "error")
+    source_unsupported = sum(1 for item in source_results if item.get("status") == "unsupported")
     if search_state == "running":
         source_status_text = "Источники: поиск выполняется"
         source_status_color = "#31bdf5"
     elif search_state == "finished":
-        source_status_text = f"Источники: {len(source_results)} обработано · ошибок {source_errors}"
-        source_status_color = "#16f0a1" if source_errors == 0 else "#ffcf5a"
+        source_status_text = (f"Источники: {len(source_results)} обработано · ошибок {source_errors} "
+                              f"· нет адаптера {source_unsupported}")
+        source_status_color = "#16f0a1" if source_errors == 0 and source_unsupported == 0 else "#ffcf5a"
     else:
         source_status_text = "Источники: готовы к поиску"
         source_status_color = "#8fa4ce"

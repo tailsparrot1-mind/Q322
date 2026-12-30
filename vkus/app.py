@@ -707,6 +707,7 @@ class VkusApp:
 
         if 'VK' in selected:
             try:
+                from .platform_profiles import classify_demand_signal
                 found = self.browser.search_vk(
                     request['query'], request['city'], '', mode='all', limit=20)
                 period_days = {
@@ -731,6 +732,7 @@ class VkusApp:
                         'url': item.get('url') or '',
                         'snippet': text,
                         'date_text': item.get('date_text') or '',
+                        'intent_signal': classify_demand_signal(text),
                         'kind': item.get('kind', 'post'),
                     })
                 output.append({

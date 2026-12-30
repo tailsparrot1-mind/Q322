@@ -658,6 +658,14 @@ class VkusApp:
         self.exchange_search_status = 'running'
         self.exchange_source_results = []
         self.exchange_found_items = []
+        previous_window = getattr(self, 'exchange_results_window', None)
+        if previous_window is not None:
+            try:
+                if previous_window.winfo_exists():
+                    previous_window.destroy()
+            except Exception:
+                pass
+            self.exchange_results_window = None
         self._exchange_redraw()
         generation = getattr(self, '_exchange_search_generation', 0) + 1
         self._exchange_search_generation = generation
@@ -700,7 +708,7 @@ class VkusApp:
                         'source': 'VK',
                         'title': (author + ' — ' + text[:180]).strip(' —'),
                         'author': author,
-                        'author_url': item.get('author_url') or item.get('profile_url') or '',
+                        'author_url': item.get('profile') or item.get('author_url') or item.get('profile_url') or '',
                         'url': item.get('post_url') or item.get('url') or '',
                         'snippet': text,
                         'date_text': item.get('date_text') or item.get('age') or '',
@@ -736,7 +744,14 @@ class VkusApp:
         for result in results:
             for item in result.get('items', []):
                 url = (item.get('url') or '').strip()
-                key = url or (result.get('source', '') + '|' + item.get('title', ''))
+                if result.get('source') == 'VK':
+                    # Several commenters can point to the same wall post.
+                    # Keep distinct authors/comments instead of deduplicating by post URL.
+                    identity = item.get('author_url') or item.get('author') or 'unknown-author'
+                    evidence = (item.get('snippet') or item.get('title') or '').strip().lower()[:180]
+                    key = 'VK|' + identity + '|' + evidence
+                else:
+                    key = url or (result.get('source', '') + '|' + item.get('title', ''))
                 if key in seen:
                     continue
                 seen.add(key)

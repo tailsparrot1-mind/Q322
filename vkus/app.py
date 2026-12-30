@@ -716,10 +716,15 @@ class VkusApp:
                 }.get(request.get('period'))
                 if period_days:
                     cutoff_ms = int(datetime.now().timestamp() * 1000) - period_days * 86400000
-                    found = [
-                        item for item in found
-                        if int(item.get('date_ts') or 0) >= cutoff_ms
-                    ]
+                    within_period = []
+                    for item in found:
+                        timestamp_ms = int(item.get('date_ts') or 0)
+                        if timestamp_ms and timestamp_ms < cutoff_ms:
+                            continue
+                        if not timestamp_ms:
+                            item.setdefault('date_text', 'Дата не определена')
+                        within_period.append(item)
+                    found = within_period
                 items = []
                 for item in found:
                     text = item.get('text') or item.get('comment_text') or ''

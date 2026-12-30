@@ -700,6 +700,16 @@ class VkusApp:
             try:
                 found = self.browser.search_vk(
                     request['query'], request['city'], '', mode='all', limit=20)
+                period_days = {
+                    'За сутки': 1, 'За 7 дней': 7,
+                    'За 30 дней': 30, 'За 3 месяца': 92,
+                }.get(request.get('period'))
+                if period_days:
+                    cutoff_ms = int(datetime.now().timestamp() * 1000) - period_days * 86400000
+                    found = [
+                        item for item in found
+                        if int(item.get('date_ts') or 0) >= cutoff_ms
+                    ]
                 items = []
                 for item in found:
                     text = item.get('text') or item.get('comment_text') or ''
@@ -802,7 +812,8 @@ class VkusApp:
                  text='Ниша: ' + req.get('query', '') + ' · Город: ' + req.get('city', '') +
                       ' · Период: ' + req.get('period', '') +
                       ' · Радиус выбран: ' + req.get('radius', '') +
-                      ' (для публичного индекса точный радиус не гарантируется)',
+                      ' (для публичного индекса точный радиус не гарантируется)' +
+                      '\\nВнешние источники показывают публичные страницы; онлайн-статус и автор не всегда доступны.',
                  bg='#071b3a', fg='#a9badc',
                  font=('DejaVu Sans', 8), wraplength=880, justify='left'
         ).pack(anchor='w', padx=12, pady=(0, 8))

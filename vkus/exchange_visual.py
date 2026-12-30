@@ -515,11 +515,21 @@ def _exchange_redraw(self, _event=None):
     rounded(1430, 854, 1540, 880, "#28105c", "#7136c3", 10, 1)
     label(1485, 860, "Настроить", 8, "#e9d9ff", "bold", "n", width=100, fit=True)
 
-    # Bottom status strip.
+    # Bottom status strip reflects the real state of the latest search.
     rule(300, 904, 1618, 904, "#24345f")
-    dot(315, 920, 3, "#e9b85a")
-    label(326, 913, "Источники: ожидают подключения", 8, "#8fa4ce", width=380, fit=True)
-    label(1020, 913, "Данные и статистика появятся после интеграции", 8,
+    source_errors = sum(1 for item in source_results if item.get("status") == "error")
+    if search_state == "running":
+        source_status_text = "Источники: поиск выполняется"
+        source_status_color = "#31bdf5"
+    elif search_state == "finished":
+        source_status_text = f"Источники: {len(source_results)} обработано · ошибок {source_errors}"
+        source_status_color = "#16f0a1" if source_errors == 0 else "#ffcf5a"
+    else:
+        source_status_text = "Источники: готовы к поиску"
+        source_status_color = "#8fa4ce"
+    dot(315, 920, 3, source_status_color)
+    label(326, 913, source_status_text, 8, "#8fa4ce", width=380, fit=True)
+    label(1020, 913, "Публичные публикации и заявки · онлайн-статус профиля не определяется", 8,
           "#7188b6", "normal", "center", width=540, fit=True)
     label(1599, 913, "VKUS 3.28", 8, "#9b83c9", "bold", "ne")
 

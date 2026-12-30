@@ -37,15 +37,15 @@ def main():
          "items": [
              {"source": "VK", "title": "Покупатель А — нужен ремонт ПК",
               "author": "Покупатель А", "author_url": "https://vk.ru/id100",
-              "url": "https://vk.ru/wall-1_1", "snippet": "Нужен ремонт компьютера"},
+              "url": "https://vk.ru/wall-1_1", "snippet": "Нужен ремонт компьютера", "intent_signal": "possible_demand"},
              {"source": "VK", "title": "Покупатель Б — посоветуйте мастера",
               "author": "Покупатель Б", "author_url": "https://vk.ru/id200",
-              "url": "https://vk.ru/wall-1_1", "snippet": "Посоветуйте мастера"},
+              "url": "https://vk.ru/wall-1_1", "snippet": "Посоветуйте мастера", "intent_signal": "manual_review"},
          ]},
         {"source": "Avito", "status": "ok", "detail": "Тестовая публичная страница",
          "items": [{"source": "Avito", "title": "Пример публичной страницы Avito",
                     "url": "https://www.avito.ru/orenburg/uslugi/example",
-                    "snippet": "Пример данных только для проверки интерфейса"}]},
+                    "snippet": "Пример данных только для проверки интерфейса", "intent_signal": "likely_offer"}]},
     ]
     app.exchange_found_items = []
     app._exchange_search_generation = 1

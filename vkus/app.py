@@ -932,7 +932,12 @@ class VkusApp:
                     ).pack(fill='x', padx=8, pady=(0, 3))
                 signal = item.get('intent_signal')
                 if signal:
-                    tk.Label(card, text='Сигнал: ' + str(signal),
+                    signal_labels = {
+                        'possible_demand': 'Есть признаки спроса',
+                        'likely_offer': 'Похоже на предложение',
+                        'manual_review': 'Нужна ручная проверка',
+                    }
+                    tk.Label(card, text='Сигнал: ' + signal_labels.get(str(signal), str(signal)),
                              bg='#10264b', fg='#ffbf75',
                              anchor='w', font=('DejaVu Sans', 7, 'bold')
                     ).pack(fill='x', padx=8, pady=(0, 3))

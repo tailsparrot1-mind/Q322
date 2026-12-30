@@ -61,6 +61,7 @@ def main():
     joined = "\n".join(texts)
     assert "НАЙДЕННЫЕ ЛЮДИ ОНЛАЙН" in joined
     assert "Найдено записей: 3" in joined
+    assert "Источники: 2 обработано · ошибок 0" in joined
     assert "Покупатель А" in joined
 
     app._exchange_open_results()

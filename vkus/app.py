@@ -810,7 +810,7 @@ class VkusApp:
                 if result.get('source') == 'VK':
                     identity = item.get('author_url') or item.get('author') or 'unknown-author'
                     evidence = (item.get('snippet') or item.get('title') or '').strip().lower()[:180]
-                    key = 'VK|' + identity + '|' + evidence
+                    key = 'VK|' + identity + '|' + url + '|' + evidence
                 else:
                     key = url or (result.get('source', '') + '|' + item.get('title', ''))
                 if key in seen:

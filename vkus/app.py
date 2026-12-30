@@ -629,6 +629,20 @@ class VkusApp:
             self.platform_profile_manager = PlatformProfileManager(self.logger)
         return self.platform_profile_manager
 
+    def _open_avito_profile(self):
+        """Open Avito's isolated Firefox profile for a manual security check if needed."""
+        def worker():
+            try:
+                result = self._ensure_platform_profile_manager().open_profile('Avito')
+                detail = result.get('message', 'Отдельный профиль Avito открыт.')
+                self.root.after(0, lambda: messagebox.showinfo(
+                    'Vkus — Avito', detail, parent=self.exchange_window))
+            except Exception as exc:
+                detail = str(exc)
+                self.root.after(0, lambda: messagebox.showerror(
+                    'Vkus — Avito', detail, parent=self.exchange_window))
+        threading.Thread(target=worker, daemon=True).start()
+
     def _exchange_find(self, all_sources=False):
         """Run only native, explicitly implemented source adapters."""
         query = self.exchange_query_var.get().strip()
@@ -889,6 +903,12 @@ class VkusApp:
                      bg='#0a1c39', fg='#9eb3d8',
                      font=('DejaVu Sans', 8), wraplength=860,
                      justify='left').pack(anchor='w', padx=10, pady=(0, 5))
+            if source == 'Avito' and result.get('blocked_reason') == 'security_check':
+                tk.Button(section, text='ОТКРЫТЬ ОТДЕЛЬНЫЙ ПРОФИЛЬ AVITO',
+                          command=self._open_avito_profile,
+                          bg='#8b4a1d', fg='white', relief='flat', bd=0,
+                          padx=10, pady=5, font=('DejaVu Sans', 7, 'bold')
+                ).pack(anchor='w', padx=10, pady=(0, 7))
             for item in result.get('items', []):
                 card = tk.Frame(section, bg='#10264b')
                 card.pack(fill='x', padx=8, pady=3)

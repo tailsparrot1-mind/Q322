@@ -47,13 +47,11 @@ def main():
                     "url": "https://www.avito.ru/orenburg/uslugi/example",
                     "snippet": "Пример данных только для проверки интерфейса"}]},
     ]
-    app.exchange_found_items = [
-        item for result in app.exchange_source_results for item in result["items"]
-    ]
+    app.exchange_found_items = []
     app._exchange_search_generation = 1
 
     root.update()
-    app._exchange_redraw()
+    app._exchange_search_finished(app.exchange_search_request, app.exchange_source_results, 1)
     root.update()
     texts = [
         app.exchange_canvas.itemcget(item_id, "text")

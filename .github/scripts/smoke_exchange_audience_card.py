@@ -56,6 +56,7 @@ def main():
     texts = [
         app.exchange_canvas.itemcget(item_id, "text")
         for item_id in app.exchange_canvas.find_all()
+        if app.exchange_canvas.type(item_id) == "text"
     ]
     joined = "\n".join(texts)
     assert "НАЙДЕННЫЕ ЛЮДИ ОНЛАЙН" in joined

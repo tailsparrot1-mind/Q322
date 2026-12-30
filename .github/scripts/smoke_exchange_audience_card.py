@@ -52,6 +52,7 @@ def main():
     ]
     app._exchange_search_generation = 1
 
+    root.update()
     app._exchange_redraw()
     root.update()
     texts = [
